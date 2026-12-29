@@ -1,0 +1,284 @@
+=== app/globals.css a2a8343cc45c5a68
+75c
+.thread { display: grid; gap: 16px; touch-action: pan-y; }
+.
+49,51c
+.scope { position: absolute; left: 12px; top: 10px; display: flex; border: 1.5px solid #c08a9a; border-radius: 24px; overflow: hidden; background: var(--night); }
+.scope button { min-height: 44px; padding: 0 15px; border: 0; background: none; font-size: 14px; font-weight: 600; }
+.scope button[aria-pressed="true"] { background: var(--blush); color: var(--night); }
+.scope button:focus-visible { outline-offset: -5px; }
+.far { position: absolute; left: 12px; bottom: 16px; padding: 5px 11px; border-radius: 4px; background: rgb(29 6 19 / .85); font-size: 14px; pointer-events: none; }
+.
+=== components/BookWeb.tsx 300918d01c0dbd3d
+190c
+              {left > 0 && <p>{!connections.length ? `The web shows your last ${drawn.library.books.length} books.` : whole ? `${plural(drawn.library.books.length, "book")} on the web. The other ${left} ${left === 1 ? "has" : "have"} no links ${choice && !choice.everything ? "here" : "yet"}, so ${left === 1 ? "it’s" : "they’re"} only in the list.` : `Showing the ${drawn.library.books.length} books with the biggest surprises.`}{whole && drawn.connections.length < connections.length && ` Drawing the ${drawn.connections.length.toLocaleString("en-US")} most surprising strings.`}</p>}
+.
+166c
+            {focus && !pair && <button type="button" className="second" onClick={() => setFocus(null)}>Back to web</button>}
+.
+163c
+          {!(phone && pair) && <WebCanvas library={drawn.library} connections={drawn.connections} focus={focus} onFocus={setFocus} whole={whole} top={big ? 56 : 0}>
+            {big && !focus && <div className="scope" role="group" aria-label="How much of the web to show">
+              <button type="button" aria-pressed={!highlights} onClick={() => setHighlights(false)}>Whole web</button>
+              <button type="button" aria-pressed={highlights} onClick={() => setHighlights(true)}>Highlights</button>
+            </div>}
+          </WebCanvas>}
+.
+149c
+        <button type="button" className="second" onClick={() => setFocus(null)}>Back to web</button>
+.
+138c
+    <div className="thread" key={pair.id}
+      onTouchStart={(e) => { pinch.current = e.touches.length === 2 ? spread(e.touches) : 0; }}
+      onTouchMove={(e) => { if (e.touches.length === 2 && pinch.current && spread(e.touches) < pinch.current * 0.75) { pinch.current = 0; setFocus(null); } }}>
+.
+135a
+  // On a phone the thread covers the web, so pinching it closed goes back.
+  const pinch = useRef(0);
+  const spread = (t: { [i: number]: { clientX: number; clientY: number } }) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+.
+55,56c
+  }, [library, connections, whole || focus, phone, whole, all]);
+  const left = library.books.length - drawn.library.books.length;
+.
+52a
+    if (whole) return { library: { ...library, books: library.books.filter((b) => all.ids.has(b.id)) }, connections: all.strings };
+.
+51a
+  /** Only the biggest surprises, instead of the whole web */
+  const [highlights, setHighlights] = useState(false);
+  const all = useMemo(() => wholeWeb(connections), [connections]);
+  const big = isBig(library, phone) && all.ids.size > 0;
+  const whole = big && !highlights && focus?.kind !== "detail" && !(focus?.kind === "book" && !all.ids.has(focus.id));
+.
+4c
+import { booksToDraw, isBig, stringsToDraw, wholeWeb } from "../lib/show";
+.
+1c
+import { useEffect, useMemo, useRef, useState } from "react";
+.
+=== components/WebCanvas.tsx ca6b339a32fcb0ae
+289,292c
+      {children}
+      {whole && view.k < scale * 0.6 && <p className="far">Scroll or pinch to zoom in</p>}
+.
+262a
+          halt();
+.
+241c
+    const middleOf = (b: Box) => Math.hypot(b.x + b.w / 2 - p.x, b.y + b.h / 2 - p.y);
+    const book = hits.current.books.filter((b) => inside(b, p, b.w < 24 ? 9 : 4)).sort((a, b) => middleOf(a) - middleOf(b))[0];
+.
+226c
+    el.addEventListener("touchstart", pinching, { passive: false });
+    el.addEventListener("touchmove", pinching, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", listen);
+      el.removeEventListener("touchstart", pinching);
+      el.removeEventListener("touchmove", pinching);
+    };
+.
+224a
+    // Two fingers always zoom the web, never scroll the page.
+    const pinching = (e: TouchEvent) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); };
+.
+218a
+    if (leaving.current && e.deltaY > 0) return;
+    halt();
+.
+217c
+    if (e.deltaY > 0 && view.k <= MIN_ZOOM && !focus) return;
+.
+212c
+  }, [focus?.kind, focus?.id, spots]);
+  // A different web starts zoomed out.
+  useEffect(() => { if (!whole || !focus) { halt(); setView({ k: 1, x: 0, y: 0 }); } }, [spots]);
+.
+209c
+    arrived.current = 0;
+    if (!spots.size) return;
+    if (whole) {
+      if (!focus) return view.k > 1 ? glide({ k: 1, x: 0, y: 0 }, true) : void (leaving.current = false);
+      const at = [...new Set([...(focus.kind === "book" ? [focus.id] : []), ...connections.filter(isLit).flatMap((c) => [c.a, c.b])])].flatMap((id) => spots.get(id) ?? []);
+      if (!at.length) return;
+      const xs = at.map((p) => p.x), ys = at.map((p) => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const k = Math.max(1, Math.min(scale, (size.w - base.w * 1.6) / (x1 - x0 || 1), (size.h - base.h * 1.6) / (y1 - y0 || 1)));
+      arrived.current = k;
+      return glide({ k, x: size.w / 2 - ((x0 + x1) / 2) * k, y: size.h / 2 - ((y0 + y1) / 2) * k });
+    }
+    if (!focus || view.k === 1) return;
+.
+205a
+  };
+.
+203c
+      const k = Math.max(MIN_ZOOM, Math.min(maxZoom, v.k * factor)), f = k / v.k;
+.
+201c
+  const moving = useRef(0);
+  /** Heading back out to the whole web. More scrolling the same way shouldn't stop it. */
+  const leaving = useRef(false);
+  /** How far in the view went to show what's picked */
+  const arrived = useRef(0);
+  const halt = () => { cancelAnimationFrame(moving.current); leaving.current = false; };
+  useEffect(() => halt, []);
+  /** Move the view smoothly to somewhere else */
+  const glide = (to: View, out = false) => {
+    halt();
+    leaving.current = out;
+    const from = view, end = clamp(to), start = performance.now();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { leaving.current = false; return setView(end); }
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / 650)), e = 1 - (1 - t) ** 3, k = from.k * (end.k / from.k) ** e;
+      // Keep the zoom and the movement in step, so it heads straight there.
+      const f = end.k === from.k ? e : (k - from.k) / (end.k - from.k);
+      setView({ k, x: from.x + (end.x - from.x) * f, y: from.y + (end.y - from.y) * f });
+      if (t < 1) moving.current = requestAnimationFrame(step);
+      else leaving.current = false;
+    };
+    moving.current = requestAnimationFrame(step);
+  };
+  const zoomAt = (p: Point, factor: number, pan: Point = { x: 0, y: 0 }) => {
+    if (leaving.current) return;
+    // Zooming out of what's picked goes back to the whole web.
+    if (focus && factor < 1 && view.k * factor < Math.max(MIN_ZOOM, arrived.current * 0.7)) {
+      leaving.current = whole && view.k > 1;
+      return onFocus(null);
+    }
+.
+198c
+    const k = Math.max(MIN_ZOOM, Math.min(maxZoom, v.k));
+.
+160c
+    // From far away, name only a few of the biggest surprises.
+    const far = whole && !focus && near < 0.6;
+    for (const c of far ? lit.slice(0, 60) : lit) {
+      if (far && hits.current.labels.length >= 8) break;
+      const mid = curve(place(c.a), place(c.b)).at(0.5);
+      if (!focus && (mid.x < -200 || mid.x > size.w + 200 || mid.y < -200 || mid.y > size.h + 200)) continue;
+.
+141c
+      if (img && near > 0.7) {
+.
+128c
+      ctx.arc(p.x, y + 1, Math.max(1.6, 5 * Math.min(1, near)), 0, 7);
+.
+122,124c
+      ctx.fillRect(x + 3 * Math.min(1, near), y + 6 * Math.min(1, near), W, H);
+      const img = picture(b.cover.image, W);
+      paintCover(ctx, b, x, y, W, H, img);
+.
+120c
+      if (x > size.w || y > size.h || x + W < 0 || y + H < 0) continue;
+      ctx.globalAlpha = on ? 1 : whole ? 0.3 : 0.55;
+.
+104,105c
+      ctx.globalAlpha = on ? (whole && !focus ? 0.75 : 1) : whole ? 0.14 : 0.35;
+      ctx.lineWidth = (on ? 1.5 + c.score * 2 : 1.25) * Math.max(0.45, Math.min(1, near));
+.
+91c
+    const near = view.k / scale, grow = near < 1 ? near : Math.min(1.7, near ** 0.35), W = base.w * grow, H = base.h * grow, text = Math.max(13, Math.min(16, 13 * grow)), line = text + 2;
+.
+65,68c
+  const { spots, scale } = useMemo(() => {
+    const ids = library.books.map((b) => b.id);
+    if (!size.w) return { spots: new Map<string, Point>(), scale: 1 };
+    const web = whole ? layoutWhole(ids, connections, size.w, size.h - top - 36, base) : { spots: layout(ids, connections, size.w, size.h - top, base), scale: 1 };
+    return { scale: web.scale, spots: new Map([...web.spots].map(([id, p]) => [id, { x: p.x, y: p.y + top }])) };
+  }, [shape, size.w, size.h, whole, top]);
+  const maxZoom = 5 * scale;
+.
+60c
+    return [want, url, small].map((u) => images.current.get(u)).find((img) => img?.complete && img.naturalWidth > 1);
+  };
+.
+56,58c
+      img.onload = () => { cancelAnimationFrame(waiting.current); waiting.current = requestAnimationFrame(() => redraw((n) => n + 1)); };
+      img.src = want;
+      images.current.set(want, img);
+.
+52,54c
+  const waiting = useRef(0);
+  /** A cover picture, once it has loaded. Small covers use the small picture. */
+  const picture = (url: string | undefined, width: number): HTMLImageElement | undefined => {
+    if (!url) return undefined;
+    const small = url.replace(/-M\.jpg/, "-S.jpg"), want = width < 34 ? small : url;
+    if (!images.current.has(want)) {
+.
+33c
+export function WebCanvas({ library, connections, focus, onFocus, whole, top, children }: Props) {
+.
+17c
+const MIN_ZOOM = 1;
+.
+11c
+type Props = { library: Library; connections: Connection[]; focus: Focus; onFocus: (f: Focus) => void; /** Draw a big web, small enough to fit */ whole: boolean; /** Room to keep clear for what's in the top corner */ top: number; children?: ReactNode };
+.
+4c
+import { layout, layoutWhole } from "../lib/layout";
+.
+2c
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
+.
+=== lib/layout.ts 3f726f51da7b040c
+67d
+46c
+function tangle(at: Map<string, Point>, links: Connection[], size: Size): number {
+.
+44a
+/** Place a big web without overlaps, then say how many times smaller it has to be drawn to fit the space. */
+export function layoutWhole(ids: string[], links: Connection[], w: number, h: number, size: Size): { spots: Map<string, Point>; scale: number } {
+  const nodes: Node[] = ids.map((id) => ({ id })), SQUEEZE = 0.8; // covers are narrower than they are tall
+  if (!nodes.length) return { spots: new Map(), scale: 1 };
+  forceSimulation(nodes)
+    .force("link", forceLink<Node, { source: string; target: string }>(links.map((c) => ({ source: c.a, target: c.b }))).id((n) => n.id).distance(size.h * 1.3))
+    .force("charge", forceManyBody().strength(-size.h * 3).distanceMax(size.h * 8))
+    .force("collide", forceCollide(size.h * 0.62).iterations(2))
+    .force("x", forceX(0).strength(0.07 * Math.max(1, h / w)))
+    .force("y", forceY(0).strength(0.07 * Math.max(1, w / h)))
+    .stop()
+    .tick(ids.length > 600 ? 100 : 200);
+  const xs = nodes.map((n) => n.x! * SQUEEZE), ys = nodes.map((n) => n.y!);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), wide = Math.max(...xs) - x0, tall = Math.max(...ys) - y0;
+  const scale = Math.max(1, (wide + size.w * 1.4) / w, (tall + size.h * 1.6) / h);
+  const px = (size.w * 0.7) / scale, py = (size.h * 0.8) / scale;
+  return {
+    scale,
+    spots: new Map(nodes.map((n, i) => [n.id, {
+      x: wide ? px + ((xs[i] - x0) / wide) * (w - px * 2) : w / 2,
+      y: tall ? py + ((ys[i] - y0) / tall) * (h - py * 2) : h / 2,
+    }])),
+  };
+}
+
+.
+16c
+    const next = attempt(ids, links, w, h, i, size), t = tangle(next, links, size);
+.
+14c
+  let best = attempt(ids, links, w, h, 0, size), low = tries > 1 ? tangle(best, links, size) : 0;
+.
+=== lib/paint.ts 021470e74d02c3ed
+51a
+    }
+.
+45a
+    if (w >= 26) { // any smaller and the title can't be read
+.
+=== lib/show.ts 23d21290540bdf31
+6a
+/** Past this many strings, the web keeps every book's best one and the most surprising of the rest. */
+const MOST = 1500;
+
+export const isBig = (library: Library, phone: boolean) => library.books.length > (phone ? PHONE : WIDE).few;
+
+/** Every book with a link, and the strings between them. */
+export function wholeWeb(connections: Connection[]): { ids: Set<string>; strings: Connection[] } {
+  const ids = new Set(connections.flatMap((c) => [c.a, c.b])), reached = new Set<string>();
+  const best = new Set<Connection>();
+  for (const c of connections) if (!reached.has(c.a) || !reached.has(c.b)) { best.add(c); reached.add(c.a); reached.add(c.b); }
+  for (const c of connections) if (best.size < MOST) best.add(c);
+  return { ids, strings: connections.filter((c) => best.has(c)) };
+}
+
+.
