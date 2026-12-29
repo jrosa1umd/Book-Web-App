@@ -1,6 +1,6 @@
 import { findDetail, normalize } from "./connections";
 import { commonnessOf } from "./suggest";
-import { firstName, matchKey, settle } from "./terms";
+import { firstName, joins, matchKey, sameTitle, settle } from "./terms";
 import { CATEGORIES } from "./types";
 import type { GoodreadsBook } from "./goodreads";
 import { coverUrl } from "./openlibrary";
@@ -15,6 +15,8 @@ export const newId = () => Math.random().toString(36).slice(2, 10) + Date.now().
 /** A detail the reader has kept for a book, before it's saved */
 export type Kept = {
   category: Category; name: string; note?: string; source: BookDetail["source"]; commonness?: number;
+  /** The listing's words, kept as evidence */
+  why?: string;
   /** Set when the reader answered "are these the same?": a detail's id, or null for a new one */
   sameAs?: string | null;
 };
@@ -83,7 +85,7 @@ export function drawnCover(title: string): Book["cover"] {
 }
 
 export function findBook(library: Library, id: string, title: string, author: string): Book | undefined {
-  return library.books.find((b) => b.id === id || (normalize(b.title) === normalize(title) && normalize(b.author) === normalize(author)));
+  return library.books.find((b) => b.id === id || (normalize(b.author) === normalize(author) && sameTitle(b.title, title)));
 }
 
 /**
@@ -100,12 +102,13 @@ export function saveBook(library: Library, book: Book, kept: Kept[], undecided: 
     if (index < 0) {
       const shown = k.category === "character" ? firstName(name) : name;
       index = details.push({ id: newId(), category: k.category, name: shown, commonness: k.commonness ?? commonnessOf(k.category, shown) }) - 1;
-    } else if (!findDetail([{ ...details[index], category: k.category }], k.category, name)) {
-      const d = details[index];
-      details[index] = { ...d, aliases: [...(d.aliases ?? []), k.category === "character" ? firstName(name) : name] };
+    } else {
+      const d = details[index], wording = k.category === "character" ? firstName(name) : name;
+      if (![d.name, ...(d.aliases ?? [])].some((n) => normalize(n) === normalize(wording))) details[index] = { ...d, aliases: [...(d.aliases ?? []), wording] };
     }
-    const note = k.note ?? (k.category === "character" && /\s/.test(name) ? name : undefined);
-    links.set(details[index].id, { bookId: book.id, detailId: details[index].id, note, source: k.source, status: "confirmed" });
+    // Keep the reader's own wording for this book when it says more than the detail's name.
+    const note = k.note ?? (normalize(name) !== normalize(details[index].name) ? name : undefined);
+    links.set(details[index].id, { bookId: book.id, detailId: details[index].id, note, why: k.why, source: k.source, status: "confirmed" });
   }
   const isNew = !library.books.some((b) => b.id === book.id);
   return tidy({
@@ -132,10 +135,9 @@ export function renameDetail(library: Library, id: string, name: string): { libr
   const twin = findDetail(library.details.filter((d) => d.id !== id), old.category, name);
   if (!twin)
     return { id, library: { ...library, details: library.details.map((d) => (d.id === id ? { ...d, name: name.trim(), aliases: undefined, commonness: commonnessOf(d.category, name) } : d)) } };
-  const has = new Set(library.bookDetails.filter((x) => x.detailId === twin.id).map((x) => x.bookId));
   return {
     id: twin.id,
-    library: tidy({ ...library, bookDetails: library.bookDetails.filter((x) => x.detailId !== id || !has.has(x.bookId)).map((x) => (x.detailId === id ? { ...x, detailId: twin.id } : x)) }),
+    library: tidy({ ...library, bookDetails: relink(library.bookDetails, new Map([[id, twin.id]])) }),
   };
 }
 
@@ -149,7 +151,9 @@ export function combine(library: Library): Library {
   for (const d of [...library.details].sort((a, b) => Number(confirmed.has(b.id)) - Number(confirmed.has(a.id)))) {
     const category = settle(d.category, d.name);
     const wordings = [d.name, ...(d.aliases ?? [])].map((n) => matchKey(category, n));
-    const twin = wordings.map((k) => byFull.get(`${category}:${k.full}`) ?? (k.short && byFull.get(`${category}:${k.short}`)) ?? byShort.get(`${category}:${k.full}`)).find((t) => !!t) || undefined;
+    const near = wordings.map((k) => byFull.get(`${category}:${k.full}`) ?? (k.short && byFull.get(`${category}:${k.short}`)) ?? byShort.get(`${category}:${k.full}`)).find((t) => !!t) || undefined;
+    const theirs = near && [near.name, ...(near.aliases ?? [])].map((n) => matchKey(category, n));
+    const twin = theirs && wordings.every((k) => joins(theirs, k)) ? near : undefined;
     const kept = twin ?? { ...d, category };
     for (const k of wordings) {
       if (k.full && !byFull.has(`${category}:${k.full}`)) byFull.set(`${category}:${k.full}`, kept);
@@ -165,13 +169,18 @@ export function combine(library: Library): Library {
     }
   }
   if (!changed) return library;
+  return { ...library, details, bookDetails: relink(library.bookDetails, moved) };
+}
+
+/** Points links at joined details. If a book had both, the reader's own answer wins over a suggestion. */
+function relink(bookDetails: BookDetail[], moved: Map<string, string>): BookDetail[] {
   const rank = { suggested: 0, removed: 1, confirmed: 2 };
   const links = new Map<string, BookDetail>();
-  for (const x of library.bookDetails) {
+  for (const x of bookDetails) {
     const y = { ...x, detailId: moved.get(x.detailId) ?? x.detailId }, id = `${y.bookId}|${y.detailId}`, had = links.get(id);
     if (!had || rank[y.status] > rank[had.status]) links.set(id, y);
   }
-  return { ...library, details, bookDetails: [...links.values()] };
+  return [...links.values()];
 }
 
 /** Drop details no book uses any more. */
@@ -182,11 +191,13 @@ function tidy(library: Library): Library {
 
 /** Splits an import into books to add and books already here, by Goodreads ID or title and author. */
 export function newFromGoodreads(library: Library, rows: GoodreadsBook[]): GoodreadsBook[] {
-  const title = (t: string, a: string) => `${normalize(t)}|${normalize(a)}`;
+  const title = (t: string, a: string) => `${normalize(t.replace(/&/g, " and "))}|${normalize(a)}`;
   const ids = new Set(library.books.map((b) => b.goodreadsId)), titles = new Set(library.books.map((b) => title(b.title, b.author)));
+  const byAuthor = new Map<string, string[]>();
+  for (const b of library.books) byAuthor.set(normalize(b.author), [...(byAuthor.get(normalize(b.author)) ?? []), b.title]);
   return rows.filter((r) => {
     const key = title(r.title, r.author);
-    if (ids.has(r.id) || titles.has(key)) return false;
+    if (ids.has(r.id) || titles.has(key) || byAuthor.get(normalize(r.author))?.some((t) => sameTitle(t, r.title))) return false;
     ids.add(r.id);
     titles.add(key);
     return true;
@@ -201,11 +212,12 @@ export function addFromGoodreads(library: Library, rows: GoodreadsBook[]): Libra
 }
 
 /** Records what a lookup found. Details stay suggestions until the reader confirms them. */
-export function addLookups(library: Library, results: { bookId: string; listing?: Listing; suggestions: Suggestion[] }[]): Library {
+export function addLookups(library: Library, results: { bookId: string; listing?: Listing; suggestions: Suggestion[]; keepBook?: boolean }[]): Library {
   const found = new Map(results.map((r) => [r.bookId, r]));
   const details = [...library.details], bookDetails = [...library.bookDetails];
+  const known = new Set(library.books.map((b) => b.id));
   for (const r of results) {
-    if (!library.books.some((b) => b.id === r.bookId)) continue;
+    if (!known.has(r.bookId)) continue;
     const has = new Set(bookDetails.filter((x) => x.bookId === r.bookId).map((x) => x.detailId));
     for (const s of r.suggestions) {
       let detail = findDetail(details, s.category, s.name);
@@ -219,6 +231,7 @@ export function addLookups(library: Library, results: { bookId: string; listing?
     const r = found.get(b.id);
     if (!r) return b;
     const image = r.listing?.coverId ? coverUrl(r.listing.coverId) : undefined;
+    if (r.keepBook) return b;
     return { ...b, series: b.series ?? r.listing?.series, lookup: r.listing ? undefined : "missing", cover: { ...b.cover, image: b.cover.image ?? image } };
   });
   return { books, details, bookDetails };

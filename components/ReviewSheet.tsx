@@ -12,12 +12,18 @@ export function ReviewSheet({ library, update, onClose }: { library: Library; up
   const [undo, setUndo] = useState<() => void>();
   const [kept, setKept] = useState(0);
   const [sure, setSure] = useState(false);
+  /** Asking which of the two books is wrong */
+  const [which, setWhich] = useState(false);
+  const [undoLabel, setUndoLabel] = useState("");
   const links = useMemo(() => possibleLinks(library, skipped), [library, skipped]);
   const link = links[0];
 
-  const answer = (yes: boolean) => {
-    const ids = [link.a, link.b].filter((x) => x.status === "suggested").map((x) => x.bookId), detailId = link.detail.id;
+  const open = link ? [link.a, link.b].filter((x) => x.status === "suggested") : [];
+  const answer = (yes: boolean, only?: string) => {
+    const ids = only ? [only] : open.map((x) => x.bookId), detailId = link.detail.id;
     update((l) => decide(l, detailId, ids, yes));
+    setWhich(false);
+    setUndoLabel("Undo last answer");
     if (yes) setKept(kept + 1);
     setUndo(() => () => {
       update((l) => ({ ...l, bookDetails: l.bookDetails.map((x) => (x.detailId === detailId && ids.includes(x.bookId) ? { ...x, status: "suggested" } : x)) }));
@@ -29,6 +35,7 @@ export function ReviewSheet({ library, update, onClose }: { library: Library; up
     let changed = new Set<string>();
     update((l) => { const r = confirmAll(l, ids); changed = r.changed; return r.library; });
     setSure(false);
+    setUndoLabel(`Undo all ${count}`);
     setKept(kept + count);
     setUndo(() => () => {
       update((l) => ({ ...l, bookDetails: l.bookDetails.map((x) => (changed.has(`${x.bookId}|${x.detailId}`) && x.status === "confirmed" ? { ...x, status: "suggested" } : x)) }));
@@ -37,7 +44,8 @@ export function ReviewSheet({ library, update, onClose }: { library: Library; up
   };
   const skip = () => {
     const before = skipped;
-    setSkipped(new Set([...skipped, link.key]));
+    setUndoLabel("Undo last answer");
+    setSkipped(new Set([...skipped, link.detail.id]));
     setUndo(() => () => setSkipped(before));
   };
 
@@ -74,7 +82,7 @@ export function ReviewSheet({ library, update, onClose }: { library: Library; up
             <button type="button" className="main" onClick={onClose}>See my web</button>
           </>
         )}
-        {undo && <button type="button" className="link" onClick={() => { undo(); setUndo(undefined); }}>Undo last answer</button>}
+        {undo && <button type="button" className="link" onClick={() => { undo(); setUndo(undefined); }}>{undoLabel}</button>}
       </div>
       {link && sure && (
         <div className="foot">
@@ -82,12 +90,22 @@ export function ReviewSheet({ library, update, onClose }: { library: Library; up
           <div className="pairbtns one"><button type="button" className="second" onClick={() => setSure(false)}>Go back to one at a time</button></div>
         </div>
       )}
-      {link && !sure && (
+      {link && !sure && which && (
+        <div className="foot">
+          <p><strong>Which one is wrong?</strong></p>
+          <div className="pairbtns one">
+            {open.map((x) => <button type="button" className="second" key={x.bookId} onClick={() => answer(false, x.bookId)}>{library.books.find((b) => b.id === x.bookId)!.title}</button>)}
+            <button type="button" className="second" onClick={() => answer(false)}>Both are wrong</button>
+            <button type="button" className="link" onClick={() => setWhich(false)}>Go back</button>
+          </div>
+        </div>
+      )}
+      {link && !sure && !which && (
         <div className="foot">
           <button type="button" className="main" onClick={() => answer(true)}>Yes, add it</button>
           <div className="pairbtns">
             <button type="button" className="second" onClick={skip}>Skip</button>
-            <button type="button" className="second" onClick={() => answer(false)}>Not right</button>
+            <button type="button" className="second" onClick={() => (open.length > 1 ? setWhich(true) : answer(false))}>Not right</button>
           </div>
         </div>
       )}

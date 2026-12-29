@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { bestSurprise, findConnections, possibleLinks, sentence, surpriseLabel } from "../lib/connections";
 import { sample } from "../lib/sample";
-import { EMPTY, combine, deleteBook, deleteDetail, load, onOtherTab, renameDetail, save, saveBook } from "../lib/store";
+import { EMPTY, addLookups, combine, deleteBook, deleteDetail, load, onOtherTab, renameDetail, save, saveBook } from "../lib/store";
 import type { Kept } from "../lib/store";
+import type { Suggestion } from "../lib/suggest";
 import type { Book, Library } from "../lib/types";
 import { Backup } from "./Backup";
 import { BookEditor } from "./BookEditor";
@@ -26,7 +27,7 @@ export function App() {
   const [ready, setReady] = useState(false);
   const [which, setWhich] = useState<"mine" | "sample">("sample");
   const [view, setView] = useState<"web" | "list">("web");
-  const [focus, setFocus] = useState<Focus>(() => opening(sample));
+  const [focus, setFocus] = useState<Focus>(null);
   const [editor, setEditor] = useState<{ book?: Book }>();
   const [added, setAdded] = useState<string>();
   /** A link made by editing a book, by connection and detail id */
@@ -61,14 +62,14 @@ export function App() {
   const update = (change: (l: Library) => Library) => keep(change(latest.current));
   const startImport = (how: "file" | "resume") => { setEditor(undefined); setImporting(how); };
   /** After importing or checking, show the web with the best confirmed link */
-  const showMine = () => { setImporting(undefined); setReviewing(false); if (latest.current.books.length) { setWhich("mine"); setView("web"); setFocus(opening(latest.current)); } };
+  const showMine = () => { setImporting(undefined); setReviewing(false); if (latest.current.books.length) { setWhich("mine"); setView("web"); setFocus(opening(latest.current)); window.scrollTo({ top: 0 }); } };
   const loadCopy = (copy: Library) => { const l = combine(copy); keep(l); setFocus(opening(l)); };
   const open = (w: "mine" | "sample") => {
     setWhich(w);
-    setFocus(opening(w === "mine" ? mine : sample));
+    setFocus(w === "mine" ? opening(mine) : null); // the sample opens on its whole web
   };
-  const saved = (book: Book, kept: Kept[], undecided: Set<string>) => {
-    const isNew = !mine.books.some((b) => b.id === book.id), next = saveBook(mine, book, kept, undecided);
+  const saved = (book: Book, kept: Kept[], undecided: Set<string>, later: Suggestion[]) => {
+    const isNew = !mine.books.some((b) => b.id === book.id), next = addLookups(saveBook(mine, book, kept, undecided), [{ bookId: book.id, suggestions: later, keepBook: true }]);
     const before = new Map(findConnections(mine).map((c) => [c.id, c.detailIds]));
     keep(next);
     setWhich("mine");
@@ -105,7 +106,12 @@ export function App() {
         </div>
       </header>
       {unsaved && <p className="warn" role="alert">This browser isn’t saving your books, so they’ll be gone when you close the page. Turn off private browsing, or save a copy from the List view.</p>}
-      {which === "sample" && <p className="strip">This is a sample. These 8 books are made up.</p>}
+      {which === "sample" && (
+        <div className="strip intro">
+          <p>Each string joins two books that share an odd little detail. These 8 books are made up.</p>
+          <button type="button" className="main" disabled={!ready} onClick={() => open("mine")}>{mine.books.length ? "See my web" : "Start my own"}</button>
+        </div>
+      )}
 
       {which === "mine" && (todo > 0 || possible > 0) && (
         <div className="strip todo">
@@ -126,7 +132,7 @@ export function App() {
         </main>
       ) : (
         <BookWeb
-          key={which}
+          key={which} waiting={which === "mine" ? possible : 0}
           library={library} connections={connections} view={view} focus={focus}
           onView={setView} onFocus={setFocus}
           edit={which === "mine" ? {
@@ -163,7 +169,7 @@ export function App() {
         <Sheet label="Book added" className="reveal" onClose={() => setAdded(undefined)}>
           {surprise && other ? (
             <>
-              <h2>You’ll never believe this</h2>
+              <h2>{surprise.score >= 0.25 ? "You’ll never believe this" : "You have a link"}</h2>
               <div className="covers"><Cover book={newBook} /><Cover book={other} /></div>
               <p className="claim">{sentence(library.details.find((d) => d.id === (made?.detail ?? surprise.detailIds[0]))!)}.</p>
               <p><strong>{newBook.title}</strong> and <strong>{other.title}</strong></p>

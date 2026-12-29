@@ -19,7 +19,7 @@ export function commonnessOf(category: Category, name: string): number {
     return has(COMMON_NAMES) ? 0.7 : has(OTHER_NAMES) || has(TRICKY_NAMES) ? 0.5 : 0.25;
   }
   const known = category === "place" ? PLACES.find(([n]) => normalize(n) === key) : category === "school" ? SCHOOLS.find(([n]) => normalize(n) === key) : undefined;
-  const term = TERMS.find(([n, c]) => c === category && matchKey(c, n).full === matchKey(category, name).full);
+  const term = TERMS.find(([n, c]) => c === category && [matchKey(category, name).full, matchKey(category, name).like].includes(matchKey(c, n).full));
   return known?.[1] ?? term?.[2] ?? { school: 0.2, place: 0.3, job: 0.35, pet: 0.3, hobby: 0.3, family: 0.45, object: 0.2, trope: 0.6, character: 0.5 }[category];
 }
 

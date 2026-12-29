@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { findDetail, maybeSame, normalize } from "../lib/connections";
 import { coverUrl, known, listing, lookupGroup, recall, search, suggestionsFor } from "../lib/openlibrary";
 import type { Hit } from "../lib/openlibrary";
-import { guessCategory, matchKey, sameKey, settle } from "../lib/terms";
+import { guessCategory, joins, matchKey, settle } from "../lib/terms";
 import { fromTitle, suggest } from "../lib/suggest";
 import type { Suggestion } from "../lib/suggest";
 import { drawnCover, findBook, newId } from "../lib/store";
@@ -17,19 +17,23 @@ type Row = Kept & {
   id: string; on: boolean; why?: string;
   /** A stored suggestion the reader hasn't decided on, by detail id */
   undecided?: string;
+  /** A new suggestion the reader hasn't touched. It's kept to ask about later. */
+  fresh?: boolean;
+  /** The listing's words behind a detail that's already confirmed */
+  proof?: string;
 };
 type Props = {
   library: Library;
   /** The book being edited, or nothing to add a new one */
   editing?: Book;
   onEdit: (book: Book) => void;
-  onSave: (book: Book, kept: Kept[], undecided: Set<string>) => void;
+  onSave: (book: Book, kept: Kept[], undecided: Set<string>, later: Suggestion[]) => void;
   onImport: () => void;
   onDelete: (id: string) => void;
   onClose: () => void;
 };
 
-const same = (a: Pick<Kept, "category" | "name">, b: Pick<Kept, "category" | "name">) => a.category === b.category && sameKey(matchKey(a.category, a.name), matchKey(b.category, b.name));
+const same = (a: Pick<Kept, "category" | "name">, b: Pick<Kept, "category" | "name">) => a.category === b.category && joins([matchKey(a.category, a.name)], matchKey(b.category, b.name));
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 /** What kind of detail this is, going by what's already on the web, then by the word lists */
 const kindOf = (details: Detail[], text: string) => details.find((d) => findDetail([d], d.category, text))?.category ?? guessCategory(text);
@@ -62,7 +66,7 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
       const found = await find();
       if (!open.current) return;
       // Keep anything the reader added while this was loading.
-      setRows((now) => [...now, ...found.filter((s) => !now.some((r) => same(r, s))).map((s): Row => ({ ...s, id: newId(), on: false, source: "listing" }))]);
+      setRows((now) => [...now, ...found.filter((s) => !now.some((r) => same(r, s))).map((s): Row => ({ ...s, id: newId(), on: false, source: "listing", fresh: true }))]);
     } catch {
       setFailed(true);
     }
@@ -104,7 +108,7 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
   const withOwn = (now: Row[], kind: Category, name: string): Row[] => {
     const category = settle(kind, name), it = { category, name };
     return now.some((r) => same(r, it))
-      ? now.map((r) => (same(r, it) ? { ...r, on: true, undecided: undefined } : r))
+      ? now.map((r) => (same(r, it) ? { ...r, on: true, undecided: undefined, fresh: undefined, note: r.note ?? (normalize(name) !== normalize(r.name) ? name : undefined) } : r))
       : [{ id: newId(), category, name, on: true, source: "reader" }, ...now];
   };
   const add = (category: Category, name: string) => {
@@ -131,7 +135,8 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
       const detail = maybeSame(mine, row.category, row.name);
       if (detail) return setAsk({ row, detail });
     }
-    onSave({ ...book!, title: book!.title.trim() || editing?.title || "Untitled", author: book!.author.trim() || "Unknown author", series: book!.series?.trim() || undefined }, current.filter((r) => r.on), new Set(current.flatMap((r) => (r.undecided ? [r.undecided] : []))));
+    onSave({ ...book!, title: book!.title.trim() || editing?.title || "Untitled", author: book!.author.trim() || "Unknown author", series: book!.series?.trim() || undefined }, current.filter((r) => r.on).map((r) => ({ ...r, why: r.why ?? r.proof })), new Set(current.flatMap((r) => (r.undecided ? [r.undecided] : []))),
+      current.flatMap((r) => (r.fresh && !r.on ? [{ category: r.category, name: r.name, note: r.note, why: r.why!, commonness: r.commonness! }] : [])));
   };
   const answer = (sameAs: string | null) => {
     const next = rows.map((r) => (r.id === ask!.row.id ? { ...r, sameAs } : r));
@@ -144,7 +149,7 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
   const kept = rows.filter((r) => r.on).length;
   const suggested = rows.filter((r) => r.why);
   const allOn = suggested.every((r) => r.on);
-  const selectAll = () => change((now) => now.map((r) => (r.why ? { ...r, on: !allOn, undecided: undefined } : r)));
+  const selectAll = () => change((now) => now.map((r) => (r.why ? { ...r, on: !allOn, undecided: undefined, fresh: undefined } : r)));
 
   return (
     <Sheet label={editing ? "Edit book" : "Add a book"} className="editor" onClose={close}>
@@ -196,10 +201,10 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
               <ul className="rows">
                 {rows.map((r) => (
                   <li key={r.id}>
-                    <button type="button" aria-pressed={r.on} onClick={() => change((now) => now.map((x) => (x.id === r.id ? { ...x, on: !x.on, undecided: undefined } : x)))}>
+                    <button type="button" aria-pressed={r.on} onClick={() => change((now) => now.map((x) => (x.id === r.id ? { ...x, on: !x.on, undecided: undefined, fresh: undefined } : x)))}>
                       <span className="tick" aria-hidden="true">{r.on ? "✓" : ""}</span>
                       <span><strong>{r.note ?? r.name}</strong> <small>{CATEGORIES[r.category]}{!r.on && r.why ? ", suggestion" : ""}</small>
-                        {r.why && <em>{r.why}</em>}</span>
+                        {(r.why ?? r.proof) && <em>{r.why ?? r.proof}</em>}</span>
                     </button>
                   </li>
                 ))}
@@ -230,7 +235,7 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
 function savedRows(library: Library, bookId: string): Row[] {
   return library.bookDetails.filter((x) => x.bookId === bookId && x.status !== "removed").map((x): Row => {
     const d = library.details.find((y) => y.id === x.detailId)!, on = x.status === "confirmed";
-    return { id: x.detailId, category: d.category, name: d.name, note: x.note, source: x.source, sameAs: d.id, on, why: on ? undefined : x.why, undecided: on ? undefined : d.id };
+    return { id: x.detailId, category: d.category, name: d.name, note: x.note, source: x.source, sameAs: d.id, on, why: on ? undefined : x.why, proof: on ? x.why : undefined, undecided: on ? undefined : d.id };
   }).sort((a, b) => Number(b.on) - Number(a.on));
 }
 
@@ -278,7 +283,7 @@ function Finder({ library, onPick, onHand, onImport }: { library: Library; onPic
   return (
     <div className="body">
       <label>Title, or title and author
-        <input id="book-search" type="search" autoFocus autoComplete="off" enterKeyHint="search" placeholder="The Deal Kennedy" maxLength={200} value={query} onChange={(e) => setQuery(e.target.value)} />
+        <input id="book-search" type="search" data-first autoFocus autoComplete="off" enterKeyHint="search" placeholder="The Deal Kennedy" maxLength={200} value={query} onChange={(e) => setQuery(e.target.value)} />
       </label>
       <p role="status" className="hint">
         {state === "busy" ? "Searching…" : state === "failed" ? "The book search isn’t answering right now." : results && !results.length ? "No books found. Check the spelling, or finish typing the last word." : ""}
@@ -297,10 +302,16 @@ function Finder({ library, onPick, onHand, onImport }: { library: Library; onPic
           })}
         </ul>
       )}
-      <button type="button" className="link" onClick={() => setHand({ title: query.trim(), author: "" })}>Can’t find it? Add it by hand</button>
+      <button type="button" className="link" onClick={() => setHand(splitQuery(query))}>Can’t find it? Add it by hand</button>
       <button type="button" className="link" onClick={onImport}>Import your books from Goodreads</button>
     </div>
   );
+}
+
+/** "Blade by Wendy Walker" fills in both boxes. */
+function splitQuery(query: string): { title: string; author: string } {
+  const m = /^(.+?)\s+by\s+(\S.*)$/i.exec(query.trim());
+  return m ? { title: m[1], author: m[2] } : { title: query.trim(), author: "" };
 }
 
 const KNOWN: { category: Category; name: string }[] = [

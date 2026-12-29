@@ -1,7 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { normalize, sentence, surpriseLabel } from "../lib/connections";
-import { booksToDraw } from "../lib/show";
+import { booksToDraw, stringsToDraw } from "../lib/show";
 import { CATEGORIES } from "../lib/types";
 import type { Book, Connection, Library } from "../lib/types";
 import { Cover } from "./Cover";
@@ -18,9 +18,22 @@ type Props = {
   /** Left out on the sample, which can't be changed */
   edit?: { book: (b: Book) => void; rename: (detailId: string, name: string) => void; remove: (detailId: string) => void };
   footer?: ReactNode;
+  /** Possible connections the reader hasn't checked yet */
+  waiting: number;
 };
 
-export function BookWeb({ library, connections, view, focus: wanted, onView, onFocus: setFocus, edit, footer }: Props) {
+function usePhone(): boolean {
+  const query = "(max-width: 899px)";
+  const [phone, setPhone] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query), listen = () => setPhone(m.matches);
+    m.addEventListener("change", listen);
+    return () => m.removeEventListener("change", listen);
+  }, []);
+  return phone;
+}
+
+export function BookWeb({ library, connections, view, focus: wanted, onView, onFocus: setFocus, edit, footer, waiting }: Props) {
   // Something focused may have just been deleted.
   const exists = !wanted || (wanted.kind === "pair" ? connections : wanted.kind === "book" ? library.books : library.details).some((x) => x.id === wanted.id);
   const focus = exists ? wanted : null;
@@ -28,10 +41,11 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
   const [cards, setCards] = useState(PAGE);
   const [shelf, setShelf] = useState(PAGE);
 
+  const phone = usePhone();
   const drawn = useMemo(() => {
-    const ids = booksToDraw(library, connections, focus);
-    return { library: { ...library, books: library.books.filter((b) => ids.has(b.id)) }, connections: connections.filter((c) => ids.has(c.a) && ids.has(c.b)) };
-  }, [library, connections, focus]);
+    const ids = booksToDraw(library, connections, focus, phone);
+    return { library: { ...library, books: library.books.filter((b) => ids.has(b.id)) }, connections: stringsToDraw(library, connections, ids, focus, phone) };
+  }, [library, connections, focus, phone]);
   const partial = drawn.library.books.length < library.books.length;
 
   const q = normalize(find);
@@ -41,7 +55,12 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
   const book = (id: string) => byId.books.get(id)!;
   const detail = (id: string) => byId.details.get(id)!;
   const confirmed = library.bookDetails.filter((bd) => bd.status === "confirmed");
-  const note = (bookId: string, detailId: string) => confirmed.find((bd) => bd.bookId === bookId && bd.detailId === detailId)?.note;
+  const links = useMemo(() => new Map(library.bookDetails.map((bd) => [`${bd.bookId}|${bd.detailId}`, bd])), [library]);
+  /** The reader's note, then the listing's own words */
+  const proof = (bookId: string, detailId: string) => {
+    const { note, why } = links.get(`${bookId}|${detailId}`) ?? {};
+    return <>{note && <span className="noted">{note}</span>}{why && <span className="quote">{why}</span>}</>;
+  };
   const holders = (detailId: string) => confirmed.filter((bd) => bd.detailId === detailId).map((bd) => bd.bookId);
 
   const show = (f: Focus) => {
@@ -58,7 +77,7 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
         <h3>{sentence(detail(id))} <small>{CATEGORIES[detail(id).category]}</small></h3>
         <dl>
           {[c.a, c.b].map((b) => (
-            <div key={b}><dt>{book(b).title}</dt>{note(b, id) && <dd>{note(b, id)}</dd>}</div>
+            <div key={b}><dt>{book(b).title}</dt><dd>{proof(b, id)}</dd></div>
           ))}
         </dl>
       </div>
@@ -78,7 +97,7 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
         return (
           <li key={bd.detailId}>
             <h3>{detail(bd.detailId).name} <small>{CATEGORIES[detail(bd.detailId).category]}</small></h3>
-            {bd.note && <p>{bd.note}</p>}
+            <p>{proof(id, bd.detailId)}</p>
             {others > 0 && (
               <button type="button" className="link" onClick={() => show({ kind: "detail", id: bd.detailId })}>
                 Also in {plural(others, "other book")}<span className="sr">: {detail(bd.detailId).name}</span>
@@ -118,7 +137,7 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
               <ul className="details">
                 {holders(focus.id).map((id) => (
                   <li key={id} className="row"><Cover book={book(id)} />
-                    <div><button type="button" className="link title" onClick={() => setFocus({ kind: "book", id })}>{book(id).title}</button><p>{note(id, focus.id)}</p></div>
+                    <div><button type="button" className="link title" onClick={() => setFocus({ kind: "book", id })}>{book(id).title}</button><p>{proof(id, focus.id)}</p></div>
                   </li>
                 ))}
               </ul>
@@ -126,8 +145,8 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
             </>}
             {!focus && <>
               <h2>{connections.length ? `${plural(connections.length, "connection")} between ${plural(library.books.length, "book")}` : `${plural(library.books.length, "book")} on your board`}</h2>
-              <p>{connections.length ? "Tap a book, a label or a string to see what’s behind it. Thicker strings are more unexpected." : "No links yet. Your next book might change that."}</p>
-              {partial && <p>{connections.length ? `Showing the biggest surprises, ${drawn.library.books.length} books at a time.` : `Showing your last ${drawn.library.books.length} books.`} Use List to find any book.</p>}
+              <p>{connections.length ? "Tap a book, a label or a string to see what’s behind it. Thicker strings are more unexpected." : waiting ? "You have possible connections waiting to be checked." : "No links yet. Your next book might change that."}</p>
+              {partial && <p>{connections.length ? `Showing the ${drawn.library.books.length} books with the biggest surprises.` : `Showing your last ${drawn.library.books.length} books.`} Use List to find any book.</p>}
               <ul className="top">
                 {connections.slice(0, 3).map((c) => (
                   <li key={c.id}><button type="button" onClick={() => setFocus({ kind: "pair", id: c.id })}>
@@ -143,7 +162,7 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
         <main className="list">
           {library.books.length > 10 && <label className="find">Find a book<input id="find-book" type="search" autoComplete="off" value={find} onChange={(e) => { setFind(e.target.value); setCards(PAGE); setShelf(PAGE); }} /></label>}
           <h2>{connections.length ? "Connections, most unexpected first" : "No links yet"}</h2>
-          {!connections.length && <p>Your next book might change that.</p>}
+          {!connections.length && <p>{waiting ? "You have possible connections waiting to be checked." : "Your next book might change that."}</p>}
           <ol className="cards">
             {linked.slice(0, cards).map((c) => (
               <li key={c.id}>

@@ -110,7 +110,7 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
       ctx.moveTo(a.x, a.y);
       ctx.quadraticCurveTo(mid.x, mid.y, b.x, b.y);
       ctx.strokeStyle = STRING;
-      ctx.globalAlpha = on ? 1 : 0.16;
+      ctx.globalAlpha = on ? 1 : 0.3;
       ctx.lineWidth = on ? 1.5 + c.score * 2 : 1.25;
       ctx.stroke();
       ctx.globalAlpha = 1;
@@ -126,7 +126,7 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
     for (const b of library.books) {
       const p = place(b.id), on = litBooks.has(b.id);
       const x = p.x - W / 2, y = p.y - H / 2;
-      ctx.globalAlpha = on ? 1 : 0.3;
+      ctx.globalAlpha = on ? 1 : 0.55;
       ctx.fillStyle = "rgba(43,10,26,.28)";
       ctx.fillRect(x + 3, y + 4, W, H);
       const img = b.cover.image ? images.current.get(b.cover.image) : undefined;
@@ -163,15 +163,14 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
       const lines = wrap(ctx, b.title, 118 * grow, 2);
       const tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
       const box = { x: p.x - tw / 2, y: y + H + 6, w: tw, h: lines.length * line };
-      lines.forEach((l, i) => {
-        ctx.strokeStyle = "#f6b9c6";
-        ctx.lineWidth = 4;
-        ctx.lineJoin = "round";
-        ctx.strokeText(l, p.x, box.y + i * line);
-        ctx.fillStyle = INK;
-        ctx.fillText(l, p.x, box.y + i * line);
-      });
+      // A paper caption, so strings pass behind the title instead of through it
       ctx.globalAlpha = 1;
+      ctx.fillStyle = on ? "#ffe6ec" : "#f8c6d1";
+      ctx.beginPath();
+      ctx.roundRect(box.x - 5, box.y - 3, tw + 10, box.h + 4, 3);
+      ctx.fill();
+      ctx.fillStyle = on ? INK : "#6b3a4c";
+      lines.forEach((l, i) => ctx.fillText(l, p.x, box.y + i * line));
       taken.push({ x, y, w: W, h: H }, box);
       hits.current.books.push({ id: b.id, x: Math.min(x, box.x), y, w: Math.max(W, tw), h: H + 6 + box.h });
     }
@@ -191,7 +190,18 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
         return { x: Math.max(4, Math.min(size.w - w - 4, p.x - w / 2)), y: p.y - h / 2, w, h };
       };
       let box = [0.5, 0.42, 0.58, 0.34, 0.66, 0.27, 0.73].map(boxAt).find((b) => b && !taken.some((t) => overlaps(b, t)));
-      if (!box && focus?.kind === "pair") box = boxAt(0.5);
+      if (!box && focus?.kind === "pair") {
+        // Beside the string, as near as it can get without covering either book
+        const mid = at(0.5), own = hits.current.books.filter((b) => b.id === c.a || b.id === c.b);
+        let near = Infinity;
+        for (let y = 4; y < size.h - h - 4; y += 10)
+          for (let x = 4; x <= size.w - w - 4; x += 10) {
+            const spot = { x, y, w, h };
+            if (own.some((b) => overlaps(spot, b))) continue;
+            const far = Math.hypot(x + w / 2 - mid.x, y + h / 2 - mid.y) + (taken.some((t) => overlaps(spot, t)) ? 60 : 0);
+            if (far < near) [near, box] = [far, spot];
+          }
+      }
       if (!box) continue;
       taken.push(box);
       hits.current.labels.push({ ...box, id: c.id });
@@ -216,6 +226,13 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
       const k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, v.k * factor)), f = k / v.k;
       return clamp({ k, x: p.x - (p.x - v.x) * f + pan.x, y: p.y - (p.y - v.y) * f + pan.y });
     });
+
+  // If what was just picked is off screen, zoom back out to show it.
+  useEffect(() => {
+    if (!focus || !spots.size || view.k === 1) return;
+    const ids = focus.kind === "book" ? [focus.id] : connections.filter(isLit).flatMap((c) => [c.a, c.b]);
+    if (ids.some((id) => { const p = place(id); return p.x < 20 || p.x > size.w - 20 || p.y < 20 || p.y > size.h - 40; })) setView({ k: 1, x: 0, y: 0 });
+  }, [focus?.kind, focus?.id]);
 
   // The mouse wheel zooms towards the pointer. The page still scrolls once the web is fully zoomed out.
   const wheel = useRef<(e: WheelEvent) => void>(() => {});

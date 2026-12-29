@@ -62,7 +62,7 @@ function tangle(at: Map<string, Point>, links: Connection[], w: number, h: numbe
   });
   const spots = [...at.values()];
   spots.forEach((p, i) => {
-    if (p.x > w - 175 && p.y > h - 135) bad += 6; // under the zoom buttons
+    if (p.x > w - 175 && p.y > h - 135) bad += 12; // under the zoom buttons
     for (const q of spots.slice(i + 1)) if (Math.abs(p.x - q.x) < 112 && Math.abs(p.y - q.y) < 100) bad += 3;
   });
   return bad;

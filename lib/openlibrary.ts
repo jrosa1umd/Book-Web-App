@@ -1,4 +1,4 @@
-import { normalize } from "./terms";
+import { mainTitle, normalize, sameTitle } from "./terms";
 import type { Suggestion } from "./suggest";
 import { suggest } from "./suggest";
 
@@ -35,7 +35,7 @@ const seriesTag = (subjects: string[]) =>
 function toHit(d: any): Hit {
   const authors = texts(d.author_name);
   return {
-    key: d.key, title: d.title.trim(), authors, author: authors[0]?.trim() ?? "Unknown author",
+    key: d.key, title: d.title.trim().slice(0, 290), authors, author: authors[0]?.trim() ?? "Unknown author",
     year: d.first_publish_year, coverId: d.cover_i, series: texts(d.series_name)[0] ?? seriesTag(texts(d.subject)),
   };
 }
@@ -103,9 +103,6 @@ export function listing(hit: Hit): Promise<Listing> {
 export const suggestionsFor = async (hit: Hit): Promise<Suggestion[]> => suggest(await listing(hit));
 
 const lastName = (author: string) => normalize(author.replace(/,?\s+(jr|sr|phd|md)\.?$/i, "")).split(" ").pop() ?? "";
-/** Titles match without a subtitle, a leading "The", or a difference between "&" and "and". */
-const mainTitle = (t: string) => t.replace(/\s*\([^()]*\)\s*$/, "").split(/:\s/)[0].trim() || t;
-const titleKey = (t: string) => normalize(mainTitle(t).replace(/&/g, " and ")).replace(/^(a|an|the) (?=.)/, "");
 
 export const GROUP = 10;
 
@@ -122,7 +119,7 @@ export async function lookupGroup(books: { id: string; title: string; author: st
   const richness = (l: Listing) => l.people.length * 40 + Math.min(l.description.length, 800) + l.subjects.length * 5 + (l.coverId ? 100 : 0);
   const found = new Map<string, Listing>();
   for (const b of books) {
-    const same = docs.filter((d) => titleKey(d.title) === titleKey(b.title) && d.authors.some((a) => lastName(a) === lastName(b.author)));
+    const same = docs.filter((d) => sameTitle(d.title, b.title) && d.authors.some((a) => lastName(a) === lastName(b.author)));
     if (same.length) found.set(b.id, same.reduce((x, y) => (richness(y) > richness(x) ? y : x)));
   }
   return found;
