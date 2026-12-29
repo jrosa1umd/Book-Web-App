@@ -46,7 +46,11 @@ export type BookDetail = {
   why?: string;
 };
 
-export type Library = { books: Book[]; details: Detail[]; bookDetails: BookDetail[] };
+export type Library = {
+  books: Book[]; details: Detail[]; bookDetails: BookDetail[];
+  /** Details the reader finds boring, by category and wording */
+  hidden?: string[];
+};
 
 export type Connection = {
   id: string;

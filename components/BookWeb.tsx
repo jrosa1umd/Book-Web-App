@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { normalize, sentence, surpriseLabel } from "../lib/connections";
 import { booksToDraw, stringsToDraw } from "../lib/show";
 import { CATEGORIES } from "../lib/types";
-import type { Book, Connection, Library } from "../lib/types";
+import type { Book, Connection, Detail, Library } from "../lib/types";
 import { Cover } from "./Cover";
 import { WebCanvas } from "./WebCanvas";
 import type { Focus } from "./WebCanvas";
@@ -12,11 +12,15 @@ const PAGE = 30;
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
 type Props = {
-  library: Library; connections: Connection[];
+  library: Library;
+  /** The ones to show, and all of them */
+  connections: Connection[]; every: Connection[];
+  /** The choice between surprising connections and everything, when it makes a difference */
+  show?: { everything: boolean; best: number; choose: (s: "surprising" | "all") => void };
   view: "web" | "list"; focus: Focus;
   onView: (v: "web" | "list") => void; onFocus: (f: Focus) => void;
   /** Left out on the sample, which can't be changed */
-  edit?: { book: (b: Book) => void; rename: (detailId: string, name: string) => void; remove: (detailId: string) => void };
+  edit?: { book: (b: Book) => void; rename: (detailId: string, name: string) => void; remove: (detailId: string) => void; hide: (d: Detail) => void };
   footer?: ReactNode;
   /** Possible connections the reader hasn't checked yet */
   waiting: number;
@@ -33,8 +37,10 @@ function usePhone(): boolean {
   return phone;
 }
 
-export function BookWeb({ library, connections, view, focus: wanted, onView, onFocus: setFocus, edit, footer, waiting }: Props) {
+export function BookWeb({ library, connections: chosen, every, show: choice, view, focus: wanted, onView, onFocus: setFocus, edit, footer, waiting }: Props) {
   // Something focused may have just been deleted.
+  // One detail shows all its books, even when it's too common for the main web.
+  const connections = wanted?.kind === "detail" ? every : chosen;
   const exists = !wanted || (wanted.kind === "pair" ? connections : wanted.kind === "book" ? library.books : library.details).some((x) => x.id === wanted.id);
   const focus = exists ? wanted : null;
   const [find, setFind] = useState("");
@@ -75,6 +81,7 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
     c.detailIds.map((id) => (
       <div className="shared" key={id}>
         <h3>{sentence(detail(id))} <small>{CATEGORIES[detail(id).category]}</small></h3>
+        {edit && <button type="button" className="link hide" onClick={() => edit.hide(detail(id))}>Boring? Hide {detail(id).name}</button>}
         <dl>
           {[c.a, c.b].map((b) => (
             <div key={b}><dt>{book(b).title}</dt><dd>{proof(b, id)}</dd></div>
@@ -109,6 +116,12 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
     </ul>
   );
 
+  const switcher = choice && (
+    <div className="switch" role="group" aria-label="Which connections to show">
+      <button type="button" aria-pressed={!choice.everything} onClick={() => choice.choose("surprising")}>Surprising only ({choice.best})</button>
+      <button type="button" aria-pressed={choice.everything} onClick={() => choice.choose("all")}>Everything ({every.length})</button>
+    </div>
+  );
   const linked = q ? connections.filter((c) => matches(c.a) || matches(c.b)) : connections;
   const onShelf = q ? library.books.filter((b) => matches(b.id)) : library.books;
   const pair = focus?.kind === "pair" ? connections.find((c) => c.id === focus.id) : undefined;
@@ -141,10 +154,11 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
                   </li>
                 ))}
               </ul>
-              {edit && <EditDetail key={focus.id} name={detail(focus.id).name} count={holders(focus.id).length} onRename={(n) => edit.rename(focus.id, n)} onRemove={() => edit.remove(focus.id)} />}
+              {edit && <EditDetail key={focus.id} name={detail(focus.id).name} count={holders(focus.id).length} onHide={() => edit.hide(detail(focus.id))} onRename={(n) => edit.rename(focus.id, n)} onRemove={() => edit.remove(focus.id)} />}
             </>}
             {!focus && <>
-              <h2>{connections.length ? `${plural(connections.length, "connection")} between ${plural(library.books.length, "book")}` : `${plural(library.books.length, "book")} on your board`}</h2>
+              <h2>{connections.length ? `${plural(connections.length, choice && !choice.everything ? "surprising connection" : "connection")} between ${plural(library.books.length, "book")}` : `${plural(library.books.length, "book")} on your board`}</h2>
+              {switcher}
               <p>{connections.length ? "Tap a book, a label or a string to see what’s behind it. Thicker strings are more unexpected." : waiting ? "You have possible connections waiting to be checked." : "No links yet. Your next book might change that."}</p>
               {partial && <p>{connections.length ? `Showing the ${drawn.library.books.length} books with the biggest surprises.` : `Showing your last ${drawn.library.books.length} books.`} Use List to find any book.</p>}
               <ul className="top">
@@ -162,6 +176,7 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
         <main className="list">
           {library.books.length > 10 && <label className="find">Find a book<input id="find-book" type="search" autoComplete="off" value={find} onChange={(e) => { setFind(e.target.value); setCards(PAGE); setShelf(PAGE); }} /></label>}
           <h2>{connections.length ? "Connections, most unexpected first" : "No links yet"}</h2>
+          {switcher}
           {!connections.length && <p>{waiting ? "You have possible connections waiting to be checked." : "Your next book might change that."}</p>}
           <ol className="cards">
             {linked.slice(0, cards).map((c) => (
@@ -195,7 +210,7 @@ export function BookWeb({ library, connections, view, focus: wanted, onView, onF
   );
 }
 
-function EditDetail({ name, count, onRename, onRemove }: { name: string; count: number; onRename: (name: string) => void; onRemove: () => void }) {
+function EditDetail({ name, count, onHide, onRename, onRemove }: { name: string; count: number; onHide: () => void; onRename: (name: string) => void; onRemove: () => void }) {
   const [mode, setMode] = useState<"" | "rename" | "remove">("");
   const [text, setText] = useState(name);
   if (mode === "rename")
@@ -214,6 +229,7 @@ function EditDetail({ name, count, onRename, onRemove }: { name: string; count: 
     );
   return (
     <div className="choices">
+      <button type="button" className="second" onClick={onHide}>Hide this detail</button>
       <button type="button" className="second" onClick={() => setMode("rename")}>Rename</button>
       <button type="button" className="second" onClick={() => setMode("remove")}>Remove from all books</button>
     </div>

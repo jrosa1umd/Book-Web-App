@@ -2,12 +2,13 @@ import { useMemo, useState } from "react";
 import { possibleLinks, sentence } from "../lib/connections";
 import { confirmAll, decide } from "../lib/store";
 import { CATEGORIES } from "../lib/types";
-import type { Library } from "../lib/types";
+import { detailKey } from "../lib/filter";
+import type { Detail, Library } from "../lib/types";
 import { Cover } from "./Cover";
 import { Sheet } from "./Sheet";
 
 /** Shows possible connections one at a time, most surprising first. */
-export function ReviewSheet({ library, update, onClose }: { library: Library; update: (change: (l: Library) => Library) => void; onClose: () => void }) {
+export function ReviewSheet({ library, update, onHide, onUnhide, onClose }: { library: Library; onHide: (d: Detail) => void; onUnhide: (key: string) => void; update: (change: (l: Library) => Library) => void; onClose: () => void }) {
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
   const [undo, setUndo] = useState<() => void>();
   const [kept, setKept] = useState(0);
@@ -41,6 +42,13 @@ export function ReviewSheet({ library, update, onClose }: { library: Library; up
       update((l) => ({ ...l, bookDetails: l.bookDetails.map((x) => (changed.has(`${x.bookId}|${x.detailId}`) && x.status === "confirmed" ? { ...x, status: "suggested" } : x)) }));
       setKept(kept);
     });
+  };
+  const boring = () => {
+    const { detail } = link;
+    onHide(detail);
+    setWhich(false);
+    setUndoLabel(`Undo hiding ${detail.name}`);
+    setUndo(() => () => onUnhide(detailKey(detail)));
   };
   const skip = () => {
     const before = skipped;
@@ -82,6 +90,7 @@ export function ReviewSheet({ library, update, onClose }: { library: Library; up
             <button type="button" className="main" onClick={onClose}>See my web</button>
           </>
         )}
+        {link && !sure && <button type="button" className="link" onClick={boring}>Boring? Hide {link.detail.name} everywhere</button>}
         {undo && <button type="button" className="link" onClick={() => { undo(); setUndo(undefined); }}>{undoLabel}</button>}
       </div>
       {link && sure && (

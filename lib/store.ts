@@ -69,7 +69,8 @@ export function parse(text: string): Library | undefined {
     source: x.source === "listing" ? "listing" : "reader",
     status: x.status === "confirmed" || x.status === "removed" ? x.status : "suggested",
   }));
-  return { books, details, bookDetails };
+  const hidden = Array.isArray(raw.hidden) ? raw.hidden.filter((k: unknown) => str(k)) : [];
+  return { books, details, bookDetails, ...(hidden.length ? { hidden } : {}) };
 }
 
 const COLORS: [string, string][] = [
@@ -112,6 +113,7 @@ export function saveBook(library: Library, book: Book, kept: Kept[], undecided: 
   }
   const isNew = !library.books.some((b) => b.id === book.id);
   return tidy({
+    ...library,
     books: isNew ? [...library.books, book] : library.books.map((b) => (b.id === book.id ? book : b)),
     details,
     bookDetails: [
@@ -234,7 +236,7 @@ export function addLookups(library: Library, results: { bookId: string; listing?
     if (r.keepBook) return b;
     return { ...b, series: b.series ?? r.listing?.series, lookup: r.listing ? undefined : "missing", cover: { ...b.cover, image: b.cover.image ?? image } };
   });
-  return { books, details, bookDetails };
+  return { ...library, books, details, bookDetails };
 }
 
 /** The reader's answer about a possible link. Confirming it confirms the detail for both books. */
