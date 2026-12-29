@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { ART } from "../lib/motifs";
 import { titleSize } from "../lib/paint";
+import { drawnCover } from "../lib/store";
 import type { Book } from "../lib/types";
 
 export function Cover({ book }: { book: Pick<Book, "cover" | "title"> }) {
@@ -13,4 +14,9 @@ export function Cover({ book }: { book: Pick<Book, "cover" | "title"> }) {
       <span style={{ fontSize: `${titleSize(book.title)}cqw` }}>{book.title}</span>
     </span>
   );
+}
+
+/** A few drawn covers, fanned out */
+export function Fan({ titles }: { titles: string[] }) {
+  return <span className="fan" aria-hidden="true">{titles.map((t, i) => <Cover key={`${i}${t}`} book={{ title: t, cover: drawnCover(t) }} />)}</span>;
 }

@@ -10,7 +10,7 @@ import type { Kept } from "../lib/store";
 import { CATEGORIES } from "../lib/types";
 import type { Book, Category, Detail, Library } from "../lib/types";
 import { PLACES, SCHOOLS, TERMS } from "../lib/words";
-import { Cover } from "./Cover";
+import { Cover, Fan } from "./Cover";
 import { Sheet } from "./Sheet";
 
 type Row = Kept & {
@@ -48,6 +48,9 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
   /** Typed under "Add your own" but not added yet */
   const [typed, setTyped] = useState("");
   const [nudge, setNudge] = useState(false);
+  /** Show the words behind every suggestion */
+  const [proofs, setProofs] = useState(false);
+  const [last, setLast] = useState<string>();
   const touched = useRef(false);
   const open = useRef(true);
   const [failed, setFailed] = useState(false);
@@ -153,6 +156,16 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
     return d ? library.bookDetails.filter((x) => x.detailId === d.id && x.status === "confirmed" && x.bookId !== book?.id).length : 0;
   };
   const suggested = rows.filter((r) => r.why);
+  const groups = [
+    { title: "", rows: rows.filter((r) => !r.why) },
+    { title: "Would link to your other books", rows: suggested.filter((r) => links(r) > 0) },
+    { title: suggested.some((r) => links(r) > 0) ? "Other suggestions" : "Suggestions", rows: suggested.filter((r) => !links(r)) },
+  ].filter((g) => g.rows.length);
+  const tapped = rows.find((r) => r.id === last), reason = tapped?.why ?? tapped?.proof;
+  const toggle = (r: Row) => {
+    setLast(r.id);
+    change((now) => now.map((x) => (x.id === r.id ? { ...x, on: !x.on, undecided: undefined, fresh: undefined } : x)));
+  };
   const allOn = suggested.every((r) => r.on);
   const selectAll = () => change((now) => now.map((r) => (r.why ? { ...r, on: !allOn, undecided: undefined, fresh: undefined } : r)));
 
@@ -200,20 +213,28 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
                 <h3 className="fancy">{editing ? "What’s in it" : "What’s in it?"}</h3>
                 {suggested.length > 1 && <button type="button" className="second" onClick={selectAll}>{allOn ? "Clear all" : "Select all"}</button>}
               </div>
-              {suggested.length > 0 && <p className="hint">Suggestions come from the book’s public listing and may be wrong. Tap the ones to keep. “Links” means another of your books has it too.</p>}
               <p role="status" className="hint">{looking ? "Looking for details…" : failed ? "The book’s listing isn’t answering right now. You can still add your own details." : !rows.length ? "The listing didn’t mention any details I recognize. Add the ones you remember." : ""}</p>
               <AddOwn library={library} mine={mine} text={typed} nudge={nudge} onText={(t) => { setTyped(t); setNudge(false); }} onAdd={add} onUnsure={() => setNudge(true)} />
-              <ul className="rows">
-                {rows.map((r) => (
-                  <li key={r.id}>
-                    <button type="button" aria-pressed={r.on} onClick={() => change((now) => now.map((x) => (x.id === r.id ? { ...x, on: !x.on, undecided: undefined, fresh: undefined } : x)))}>
-                      <span className="hole" aria-hidden="true" />
-                      <span><strong>{r.note ?? r.name}</strong> <small>{CATEGORIES[r.category]}{!r.on && r.why ? ", suggestion" : ""}</small>{links(r) > 0 && <b className="badge">links {links(r)}</b>}
-                        {(r.why ?? r.proof) && <em>{r.why ?? r.proof}</em>}</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
+              {groups.map((g) => (
+                <section className="group" key={g.title} aria-label={g.title || "Your details"}>
+                  {g.title && <h4>{g.title}</h4>}
+                  <ul className="tags">
+                    {g.rows.map((r) => (
+                      <li key={r.id} className={proofs && (r.why ?? r.proof) ? "wide" : undefined}>
+                        <button type="button" aria-pressed={r.on} onClick={() => toggle(r)}>
+                          <span className="hole" aria-hidden="true" />
+                          <span><strong>{r.note ?? r.name}</strong> <small className={r.category === "character" ? "sr" : undefined}>{CATEGORIES[r.category]}</small>{links(r) > 0 && <b className="badge">links {links(r)}</b>}
+                            {proofs && (r.why ?? r.proof) && <em>{r.why ?? r.proof}</em>}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+              {suggested.length > 0 && <div className="source">
+                <p className="hint" aria-live="polite">{!proofs && reason ? <><strong>{tapped!.note ?? tapped!.name}:</strong> {reason}</> : "Suggestions come from the book’s public listing and may be wrong. Tap the ones that are true."}</p>
+                <button type="button" className="link" aria-pressed={proofs} onClick={() => setProofs(!proofs)}>{proofs ? "Hide the reasons" : "Show the reason for each"}</button>
+              </div>}
             </div>
 
             {editing && (deleting ? (
@@ -286,7 +307,8 @@ function Finder({ library, onPick, onHand, onImport }: { library: Library; onPic
     );
 
   return (
-    <div className="body">
+    <div className="body finder">
+      <h3 className="fancy">What did you read?</h3>
       <label>Title, or title and author
         <input id="book-search" type="search" data-first autoFocus autoComplete="off" enterKeyHint="search" placeholder="The Deal Kennedy" maxLength={200} value={query} onChange={(e) => setQuery(e.target.value)} />
       </label>
@@ -308,7 +330,12 @@ function Finder({ library, onPick, onHand, onImport }: { library: Library; onPic
         </ul>
       )}
       <button type="button" className="link" onClick={() => setHand(splitQuery(query))}>Can’t find it? Add it by hand</button>
-      <button type="button" className="link" onClick={onImport}>Import your books from Goodreads</button>
+      {!results && (
+        <button type="button" className="shelfcard" onClick={onImport}>
+          <Fan titles={["Salt Season", "The Ninth Passenger", "Second Chair"]} />
+          <span><strong>Bring your whole shelf</strong>Import the books you’ve read from Goodreads.</span>
+        </button>
+      )}
     </div>
   );
 }
@@ -348,8 +375,8 @@ function AddOwn({ library, mine: details, text, nudge, onText: setText, onAdd, o
   useEffect(() => { if (nudge) input.current?.focus(); }, [nudge]);
   return (
     <div className="own">
-      <label>Add your own
-        <input ref={input} id="own-detail" enterKeyHint="done" onKeyDown={(e) => { if (e.key === "Enter" && typed) { e.preventDefault(); if (guess) add(guess, typed); else onUnsure(); } }} autoComplete="off" placeholder="Three-legged dog" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
+      <label>Noticed something odd?
+        <input ref={input} id="own-detail" enterKeyHint="done" onKeyDown={(e) => { if (e.key === "Enter" && typed) { e.preventDefault(); if (guess) add(guess, typed); else onUnsure(); } }} autoComplete="off" placeholder="A three-legged dog" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
       </label>
       {options.length > 0 && (
         <ul className="options">

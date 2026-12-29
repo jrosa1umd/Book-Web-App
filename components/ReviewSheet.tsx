@@ -69,19 +69,20 @@ export function ReviewSheet({ library, update, onHide, onUnhide, onClose }: { li
         ) : link ? (
           <>
             <div className="heading">
-              <p className="hint">{links.length} to check. These are suggestions until you confirm them.</p>
+              <p className="hint">{links.length} to check. Not on your web until you say yes.</p>
               {links.length > 1 && <button type="button" className="second" onClick={() => setSure(true)}>Yes to all</button>}
             </div>
-            <p className="claim">{sentence(link.detail)}? <small>{CATEGORIES[link.detail.category]}</small></p>
-            {[link.a, link.b].map((x) => {
-              const book = library.books.find((b) => b.id === x.bookId)!;
-              return (
-                <div className="row" key={x.bookId}><Cover book={book} />
-                  <div><strong>{book.title}</strong><br />{book.author}
-                    <p className="hint">{x.status === "confirmed" ? "You already confirmed this one." : [x.note, x.why].filter(Boolean).join(": ")}</p></div>
-                </div>
-              );
-            })}
+            <div className="match" key={link.detail.id + link.a.bookId + link.b.bookId}>
+              <div className="covers">{[link.a, link.b].map((x) => <Cover key={x.bookId} book={library.books.find((b) => b.id === x.bookId)!} />)}</div>
+              <p className="claim">{sentence(link.detail)}? <small>{CATEGORIES[link.detail.category]}</small></p>
+              <div className="clues">
+                {[link.a, link.b].map((x) => {
+                  const book = library.books.find((b) => b.id === x.bookId)!;
+                  return <div key={x.bookId}><strong>{book.title}</strong><span className="by">{book.author}</span>
+                    <p className="hint">{x.status === "confirmed" ? "You already confirmed this one." : [x.note, x.why].filter(Boolean).join(": ")}</p></div>;
+                })}
+              </div>
+            </div>
           </>
         ) : (
           <>
