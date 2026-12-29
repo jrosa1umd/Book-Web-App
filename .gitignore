@@ -1,0 +1,8 @@
+node_modules/
+site/
+.env*
+!.env.example
+# Goodreads exports stay private
+*.csv
+.DS_Store
+*.zip
