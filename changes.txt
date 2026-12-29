@@ -1,0 +1,242 @@
+=== app/globals.css a38d232ce4b4c280
+223a
+  .match { gap: 8px; }
+  .match .covers { padding: 18px 0 6px; }
+  .match .covers .cover { width: min(22%, 110px); }
+  .match .claim { font-size: 28px; }
+  .match .clues { font-size: 15px; line-height: 1.35; }
+  .match .clues .hint { font-size: 14px; }
+  .by { display: none; }
+.
+154a
+.chips [aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.finder .fancy { font-size: 34px; }
+.results .cover { width: 70px; }
+.shelfcard { display: flex; align-items: center; gap: 18px; width: 100%; margin-top: 10px; padding: 20px 18px; border: 0; border-radius: 6px; background: var(--red); color: #fff; text-align: left; }
+.shelfcard strong { display: block; font: 500 24px/1.1 var(--display); margin-bottom: 4px; }
+.fan { display: flex; flex: none; padding: 6px 0; }
+.fan .cover { width: 50px; margin-left: -24px; }
+.fan .cover:first-child { margin-left: 0; }
+.fan .cover:nth-child(odd) { transform: rotate(-7deg); }
+.fan .cover:nth-child(even) { transform: rotate(5deg) translateY(-5px); }
+.big { font: 500 36px/1.06 var(--display); text-wrap: balance; }
+.arrive .fan { justify-content: center; padding: 22px 0 10px; }
+.arrive .fan .cover { width: min(23vw, 104px); margin-left: -26px; }
+.arrive .fan .cover:first-child { margin-left: 0; }
+.arrive .info { margin: 0; }
+.drop { position: relative; justify-items: center; gap: 8px; padding: 26px 18px; border: 2px dashed #b0506a; border-radius: 6px; background: rgb(255 255 255 / .5); cursor: pointer; }
+.drop.over { background: #fff; border-color: var(--red); }
+.drop input { position: absolute; width: 1px; height: 1px; min-height: 0; padding: 0; border: 0; opacity: 0; }
+.drop:focus-within { outline: 3px solid currentColor; outline-offset: 3px; }
+.mouse { font-weight: 500; }
+@media (hover: none) { .mouse { display: none; } }
+.spines { display: flex; align-items: flex-end; gap: 4px; overflow-x: auto; margin: 0 -20px; padding: 26px 20px 0; border-bottom: 10px solid #5a1630; }
+.spines button { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: space-between; width: 50px; padding: 12px 0 10px; border: 0; border-radius: 3px 3px 0 0; box-shadow: inset 5px 0 0 rgb(0 0 0 / .14); font-family: "Barlow Condensed", "Arial Narrow", sans-serif; font-weight: 700; transition: transform .25s; }
+.spines b { writing-mode: vertical-rl; font-size: 27px; line-height: 1; }
+.spines span { font-size: 16px; }
+.spines [aria-pressed="true"] { transform: translateY(-16px); box-shadow: inset 5px 0 0 rgb(0 0 0 / .14), 0 0 0 3px var(--ink); }
+.spines :focus-visible { outline-offset: -6px; }
+.pile { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px 10px; padding: 6px 0; }
+.pile .cover { width: 100%; animation: rise .5s backwards; }
+.pile .cover:nth-child(odd) { transform: rotate(-2deg); }
+.match { display: grid; gap: 14px; overflow: hidden; margin: 0 -20px; padding: 0 20px 6px; }
+.match .covers .cover { width: min(31%, 150px); }
+.match .clues { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.match .clues > div { display: block; }
+.match .claim { text-align: center; }
+.by { display: block; }
+.match .claim small { display: block; margin-top: 6px; }
+.
+143,146c
+.group { margin-top: 18px; }
+h4 { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
+.tags { display: flex; flex-wrap: wrap; gap: 11px 9px; }
+.tags li { max-width: 100%; }
+.tags .wide { width: 100%; }
+.tags button { display: flex; gap: 10px; width: 100%; min-height: 46px; text-align: left; padding: 10px 18px 10px 13px; border: 0; border-radius: 4px 24px 24px 4px; background: #fff; box-shadow: 0 3px 0 rgb(120 20 50 / .25); transition: background .2s, transform .25s; }
+.tags li:nth-child(odd) button { transform: rotate(-.9deg); }
+.tags li:nth-child(3n) button { transform: rotate(.8deg); }
+.tags button[aria-pressed="true"] { --soft: #f0b9c5; background: var(--ink); color: #fff; transform: none; }
+.tags .hole { margin-top: 7px; }
+.source { margin-top: 18px; }
+.
+139c
+.results em, .tags em { display: block; font-style: normal; font-size: 14px; color: var(--soft); }
+.
+120c
+.body { flex: 1; overflow-y: auto; padding: 20px 20px 28px; display: grid; grid-auto-rows: max-content; gap: 18px; align-content: start; }
+.
+=== components/BookEditor.tsx e81520d9127cf8bc
+351,352c
+      <label>Noticed something odd?
+        <input ref={input} id="own-detail" enterKeyHint="done" onKeyDown={(e) => { if (e.key === "Enter" && typed) { e.preventDefault(); if (guess) add(guess, typed); else onUnsure(); } }} autoComplete="off" placeholder="A three-legged dog" maxLength={80} value={text} onChange={(e) => setText(e.target.value)} />
+.
+311c
+      {!results && (
+        <button type="button" className="shelfcard" onClick={onImport}>
+          <Fan titles={["Salt Season", "The Ninth Passenger", "Second Chair"]} />
+          <span><strong>Bring your whole shelf</strong>Import the books you’ve read from Goodreads.</span>
+        </button>
+      )}
+.
+289c
+    <div className="body finder">
+      <h3 className="fancy">What did you read?</h3>
+.
+206,216c
+              {groups.map((g) => (
+                <section className="group" key={g.title} aria-label={g.title || "Your details"}>
+                  {g.title && <h4>{g.title}</h4>}
+                  <ul className="tags">
+                    {g.rows.map((r) => (
+                      <li key={r.id} className={proofs && (r.why ?? r.proof) ? "wide" : undefined}>
+                        <button type="button" aria-pressed={r.on} onClick={() => toggle(r)}>
+                          <span className="hole" aria-hidden="true" />
+                          <span><strong>{r.note ?? r.name}</strong> <small className={r.category === "character" ? "sr" : undefined}>{CATEGORIES[r.category]}</small>{links(r) > 0 && <b className="badge">links {links(r)}</b>}
+                            {proofs && (r.why ?? r.proof) && <em>{r.why ?? r.proof}</em>}</span>
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))}
+              {suggested.length > 0 && <div className="source">
+                <p className="hint" aria-live="polite">{!proofs && reason ? <><strong>{tapped!.note ?? tapped!.name}:</strong> {reason}</> : "Suggestions come from the book’s public listing and may be wrong. Tap the ones that are true."}</p>
+                <button type="button" className="link" aria-pressed={proofs} onClick={() => setProofs(!proofs)}>{proofs ? "Hide the reasons" : "Show the reason for each"}</button>
+              </div>}
+.
+203d
+155a
+  const groups = [
+    { title: "", rows: rows.filter((r) => !r.why) },
+    { title: "Would link to your other books", rows: suggested.filter((r) => links(r) > 0) },
+    { title: suggested.some((r) => links(r) > 0) ? "Other suggestions" : "Suggestions", rows: suggested.filter((r) => !links(r)) },
+  ].filter((g) => g.rows.length);
+  const tapped = rows.find((r) => r.id === last), reason = tapped?.why ?? tapped?.proof;
+  const toggle = (r: Row) => {
+    setLast(r.id);
+    change((now) => now.map((x) => (x.id === r.id ? { ...x, on: !x.on, undecided: undefined, fresh: undefined } : x)));
+  };
+.
+50a
+  /** Show the words behind every suggestion */
+  const [proofs, setProofs] = useState(false);
+  const [last, setLast] = useState<string>();
+.
+13c
+import { Cover, Fan } from "./Cover";
+.
+=== components/Cover.tsx 2e3fcf9515320a5f
+15a
+}
+
+/** A few drawn covers, fanned out */
+export function Fan({ titles }: { titles: string[] }) {
+  return <span className="fan" aria-hidden="true">{titles.map((t, i) => <Cover key={`${i}${t}`} book={{ title: t, cover: drawnCover(t) }} />)}</span>;
+.
+3a
+import { drawnCover } from "../lib/store";
+.
+=== components/ImportSheet.tsx 1391972b8c188032
+149a
+          {!possible && !todo.length && <button type="button" className="main" onClick={onClose}>See my web</button>}
+.
+136,137c
+    <div className="body arrive">
+      <h3 className="big">{run ? "Looking for threads…" : possible > 0 ? `${possible} possible thread${possible === 1 ? "" : "s"} found.` : todo.length ? "Find what they share." : "Your books are pinned up."}</h3>
+      {result && <p>{result}</p>}
+      {pile.length > 0 && <div className="pile">{pile.map((b) => <Cover key={b.id} book={b} />)}</div>}
+.
+132a
+  // Go straight on to the first few after an import.
+  useEffect(() => {
+    if (auto && todo.length) void start(FIRST);
+    return () => control.current?.abort();
+  }, []);
+  const pile = seen.slice(0, 10).flatMap((id) => library.books.find((b) => b.id === id) ?? []);
+.
+123a
+        setSeen((now) => [...group.map((b) => b.id), ...now]);
+.
+108d
+106a
+  /** Books looked up while this has been open, newest first */
+  const [seen, setSeen] = useState<string[]>([]);
+.
+104c
+function Lookup({ library, result, possible, update, onReview, auto, onClose }: { library: Library; result: string; possible: number; update: Props["update"]; onReview: () => void; auto: boolean; onClose: () => void }) {
+.
+97c
+        <Lookup library={library} result={result} possible={possible} update={update} onReview={onReview} auto={!resume} onClose={onClose} />
+.
+95a
+        <div className="foot"><button type="button" className="main" disabled={!fresh.length} onClick={bringIn}>{fresh.length ? `Add ${books(fresh.length)}${year === "all" ? "" : ` from ${year}`}` : "Nothing new to add"}</button></div></>
+.
+91,94c
+          <button type="button" className="link" onClick={() => setStep("file")}>Choose a different file</button>
+.
+78,85c
+        <><div className="body">
+          <h3 className="big">{books(rows.length)}. Pick a year off the shelf.</h3>
+          {years.length > 0 && <div className="spines" role="group" aria-label="Which year did you read them?">
+            {years.map(([y, n]) => {
+              const { color, ink } = drawnCover(`Read in ${y}`);
+              return <button type="button" key={y} aria-pressed={year === String(y)} aria-label={`${y}, ${books(n)}`} style={{ background: color, color: ink, height: 104 + Math.round((76 * n) / most) }} onClick={() => setYear(String(y))}><b>{y}</b><span>{n}</span></button>;
+            })}
+          </div>}
+          <div className="chips"><button type="button" aria-pressed={year === "all"} onClick={() => setYear("all")}>Every year ({books(rows.length - noDate)})</button></div>
+.
+74a
+          <details className="info">
+            <summary>How do I get this file?</summary>
+            <ol className="steps">
+              <li>On a computer, sign in to the Goodreads website.</li>
+              <li>Go to My Books, then find Import and Export under Tools.</li>
+              <li>Choose Export Library, wait for the file link, and download it.</li>
+              <li>Choose that file here. To import on your phone, email the file to yourself or save it to your cloud drive first.</li>
+            </ol>
+          </details>
+.
+66,73c
+        <div className="body arrive">
+          <Fan titles={["Salt Season", "The Ninth Passenger", "Overdue", "Second Chair", "A Quiet Place"]} />
+          <h3 className="big">Bring your whole shelf.</h3>
+          <label className={over ? "drop over" : "drop"} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
+            onDrop={(e) => { e.preventDefault(); setOver(false); void read(e.dataTransfer.files[0]); }}>
+            <span className="main">Choose your Goodreads file</span>
+            <span className="mouse">or drop it here</span>
+            <input id="goodreads-file" type="file" accept=".csv,text/csv" onChange={(e) => { void read(e.target.files?.[0]); e.target.value = ""; }} />
+          </label>
+.
+35a
+  const most = Math.max(1, ...years.map(([, n]) => n));
+.
+29a
+  const [over, setOver] = useState(false);
+.
+10c
+const books = (n: number) => `${n.toLocaleString("en-US")} book${n === 1 ? "" : "s"}`;
+.
+7a
+import { Cover, Fan } from "./Cover";
+.
+5c
+import { addFromGoodreads, addLookups, drawnCover, newFromGoodreads } from "../lib/store";
+.
+=== components/ReviewSheet.tsx d17d22f458d19065
+75,84c
+            <div className="match" key={link.detail.id + link.a.bookId + link.b.bookId}>
+              <div className="covers">{[link.a, link.b].map((x) => <Cover key={x.bookId} book={library.books.find((b) => b.id === x.bookId)!} />)}</div>
+              <p className="claim">{sentence(link.detail)}? <small>{CATEGORIES[link.detail.category]}</small></p>
+              <div className="clues">
+                {[link.a, link.b].map((x) => {
+                  const book = library.books.find((b) => b.id === x.bookId)!;
+                  return <div key={x.bookId}><strong>{book.title}</strong><span className="by">{book.author}</span>
+                    <p className="hint">{x.status === "confirmed" ? "You already confirmed this one." : [x.note, x.why].filter(Boolean).join(": ")}</p></div>;
+                })}
+              </div>
+            </div>
+.
+72c
+              <p className="hint">{links.length} to check. Not on your web until you say yes.</p>
+.
