@@ -11,9 +11,9 @@ type Node = SimulationNodeDatum & { id: string };
 export function layout(ids: string[], links: Connection[], w: number, h: number, size: Size): Map<string, Point> {
   // Small webs get many tries, keeping the least tangled. Big ones get one, for speed.
   const tries = ids.length <= 25 ? 300 : 1;
-  let best = attempt(ids, links, w, h, 0, size), low = tries > 1 ? tangle(best, links, w, h, size) : 0;
+  let best = attempt(ids, links, w, h, 0, size), low = tries > 1 ? tangle(best, links, size) : 0;
   for (let i = 1; i < tries && low > 0; i++) {
-    const next = attempt(ids, links, w, h, i, size), t = tangle(next, links, w, h, size);
+    const next = attempt(ids, links, w, h, i, size), t = tangle(next, links, size);
     if (t < low) [best, low] = [next, t];
   }
   return best;
@@ -42,8 +42,33 @@ function attempt(ids: string[], links: Connection[], w: number, h: number, seed:
   }]));
 }
 
+/** Place a big web without overlaps, then say how many times smaller it has to be drawn to fit the space. */
+export function layoutWhole(ids: string[], links: Connection[], w: number, h: number, size: Size): { spots: Map<string, Point>; scale: number } {
+  const nodes: Node[] = ids.map((id) => ({ id })), SQUEEZE = 0.8; // covers are narrower than they are tall
+  if (!nodes.length) return { spots: new Map(), scale: 1 };
+  forceSimulation(nodes)
+    .force("link", forceLink<Node, { source: string; target: string }>(links.map((c) => ({ source: c.a, target: c.b }))).id((n) => n.id).distance(size.h * 1.3))
+    .force("charge", forceManyBody().strength(-size.h * 3).distanceMax(size.h * 8))
+    .force("collide", forceCollide(size.h * 0.62).iterations(2))
+    .force("x", forceX(0).strength(0.07 * Math.max(1, h / w)))
+    .force("y", forceY(0).strength(0.07 * Math.max(1, w / h)))
+    .stop()
+    .tick(ids.length > 600 ? 100 : 200);
+  const xs = nodes.map((n) => n.x! * SQUEEZE), ys = nodes.map((n) => n.y!);
+  const x0 = Math.min(...xs), y0 = Math.min(...ys), wide = Math.max(...xs) - x0, tall = Math.max(...ys) - y0;
+  const scale = Math.max(1, (wide + size.w * 1.4) / w, (tall + size.h * 1.6) / h);
+  const px = (size.w * 0.7) / scale, py = (size.h * 0.8) / scale;
+  return {
+    scale,
+    spots: new Map(nodes.map((n, i) => [n.id, {
+      x: wide ? px + ((xs[i] - x0) / wide) * (w - px * 2) : w / 2,
+      y: tall ? py + ((ys[i] - y0) / tall) * (h - py * 2) : h / 2,
+    }])),
+  };
+}
+
 /** Count what makes a web hard to read: crossed strings, strings behind books, crowded books. */
-function tangle(at: Map<string, Point>, links: Connection[], w: number, h: number, size: Size): number {
+function tangle(at: Map<string, Point>, links: Connection[], size: Size): number {
   const side = (p: Point, q: Point, r: Point) => Math.sign((q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x));
   let bad = 0;
   links.forEach((l, i) => {
@@ -64,7 +89,6 @@ function tangle(at: Map<string, Point>, links: Connection[], w: number, h: numbe
   });
   const spots = [...at.values()];
   spots.forEach((p, i) => {
-    if (p.x > w - 175 && p.y > h - size.h / 2 - 70) bad += 12; // under the zoom buttons
     for (const q of spots.slice(i + 1)) if (Math.abs(p.x - q.x) < size.w + 12 && Math.abs(p.y - q.y) < size.h + 28) bad += 6;
   });
   return bad;

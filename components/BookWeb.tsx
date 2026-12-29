@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { normalize, sentence, surpriseLabel } from "../lib/connections";
-import { booksToDraw, stringsToDraw } from "../lib/show";
+import { booksToDraw, isBig, stringsToDraw, wholeWeb } from "../lib/show";
 import { CATEGORIES } from "../lib/types";
 import type { Book, Connection, Detail, Library } from "../lib/types";
 import { Cover } from "./Cover";
@@ -49,11 +49,17 @@ export function BookWeb({ library, connections: chosen, every, show: choice, vie
   const [shelf, setShelf] = useState(PAGE);
 
   const phone = usePhone();
+  /** Only the biggest surprises, instead of the whole web */
+  const [highlights, setHighlights] = useState(false);
+  const all = useMemo(() => wholeWeb(connections), [connections]);
+  const big = isBig(library, phone) && all.ids.size > 0;
+  const whole = big && !highlights && focus?.kind !== "detail" && !(focus?.kind === "book" && !all.ids.has(focus.id));
   const drawn = useMemo(() => {
+    if (whole) return { library: { ...library, books: library.books.filter((b) => all.ids.has(b.id)) }, connections: all.strings };
     const ids = booksToDraw(library, connections, focus, phone);
     return { library: { ...library, books: library.books.filter((b) => ids.has(b.id)) }, connections: stringsToDraw(library, connections, ids, focus, phone) };
-  }, [library, connections, focus, phone]);
-  const partial = drawn.library.books.length < library.books.length;
+  }, [library, connections, whole || focus, phone, whole, all]);
+  const left = library.books.length - drawn.library.books.length;
 
   const q = normalize(find);
   const matches = (id: string) => { const b = book(id); return normalize(`${b.title} ${b.author}`).includes(q); };
@@ -133,9 +139,14 @@ export function BookWeb({ library, connections: chosen, every, show: choice, vie
     setFocus({ kind: "pair", id: connections[(at + 1) % connections.length].id });
     if (phone) window.scrollTo({ top: 0 });
   };
+  // On a phone the thread covers the web, so pinching it closed goes back.
+  const pinch = useRef(0);
+  const spread = (t: { [i: number]: { clientX: number; clientY: number } }) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
   const [lead, ...rest] = pair?.detailIds ?? [];
   const thread = pair && (
-    <div className="thread" key={pair.id}>
+    <div className="thread" key={pair.id}
+      onTouchStart={(e) => { pinch.current = e.touches.length === 2 ? spread(e.touches) : 0; }}
+      onTouchMove={(e) => { if (e.touches.length === 2 && pinch.current && spread(e.touches) < pinch.current * 0.75) { pinch.current = 0; setFocus(null); } }}>
       <div className="covers"><Cover book={book(pair.a)} /><Cover book={book(pair.b)} /></div>
       <p className="count">{surpriseLabel(pair)}, {connections.indexOf(pair) + 1} of {connections.length}</p>
       <h2>{sentence(detail(lead))}.</h2>
@@ -146,7 +157,7 @@ export function BookWeb({ library, connections: chosen, every, show: choice, vie
       </div>
       {rest.length > 0 && <><h3>They also share</h3>{shared({ ...pair, detailIds: rest })}</>}
       <div className="moves">
-        <button type="button" className="second" onClick={() => setFocus(null)}>Whole web</button>
+        <button type="button" className="second" onClick={() => setFocus(null)}>Back to web</button>
         {connections.length > 1 && <button type="button" className="main" onClick={pull}>Pull another</button>}
       </div>
       <div className="moves small">
@@ -160,10 +171,15 @@ export function BookWeb({ library, connections: chosen, every, show: choice, vie
     <>
       {view === "web" ? (
         <main className={pair ? "split pulled" : "split"}>
-          {!(phone && pair) && <WebCanvas library={drawn.library} connections={drawn.connections} focus={focus} onFocus={setFocus} />}
+          {!(phone && pair) && <WebCanvas library={drawn.library} connections={drawn.connections} focus={focus} onFocus={setFocus} whole={whole} top={big ? 56 : 0}>
+            {big && !focus && <div className="scope" role="group" aria-label="How much of the web to show">
+              <button type="button" aria-pressed={!highlights} onClick={() => setHighlights(false)}>Whole web</button>
+              <button type="button" aria-pressed={highlights} onClick={() => setHighlights(true)}>Highlights</button>
+            </div>}
+          </WebCanvas>}
           <section className="panel" aria-live="polite">
             {thread}
-            {focus && !pair && <button type="button" className="second" onClick={() => setFocus(null)}>Whole web</button>}
+            {focus && !pair && <button type="button" className="second" onClick={() => setFocus(null)}>Back to web</button>}
             {focus?.kind === "book" && <>
               <div className="bookhead big"><Cover book={book(focus.id)} /><div><h2>{book(focus.id).title}</h2><p>{book(focus.id).author}</p></div></div>
               {bookDetails(focus.id)}
@@ -187,7 +203,7 @@ export function BookWeb({ library, connections: chosen, every, show: choice, vie
               {connections.length > 0 ? <button type="button" className="main pull" onClick={pull}>Pull a thread</button>
                 : <p>{waiting ? "You have possible connections waiting to be checked." : "Your next book might change that."}</p>}
               {switcher}
-              {partial && <p>{connections.length ? `The web shows the ${drawn.library.books.length} books with the biggest surprises.` : `The web shows your last ${drawn.library.books.length} books.`} See the list to find any book.</p>}
+              {left > 0 && <p>{!connections.length ? `The web shows your last ${drawn.library.books.length} books.` : whole ? `${plural(drawn.library.books.length, "book")} on the web. The other ${left} ${left === 1 ? "has" : "have"} no links ${choice && !choice.everything ? "here" : "yet"}, so ${left === 1 ? "it’s" : "they’re"} only in the list.` : `Showing the ${drawn.library.books.length} books with the biggest surprises.`}{whole && drawn.connections.length < connections.length && ` Drawing the ${drawn.connections.length.toLocaleString("en-US")} most surprising strings.`}</p>}
               {connections.length > 0 && <h3>The most unexpected</h3>}
               <ul className="top">
                 {connections.slice(0, 3).map((c) => (

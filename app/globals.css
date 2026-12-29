@@ -46,9 +46,11 @@ input, select { font: inherit; font-weight: 400; width: 100%; min-height: 50px; 
 
 .web { position: relative; height: 58svh; min-height: 430px; background: radial-gradient(ellipse 90% 70% at 50% 42%, #4a1330, rgb(74 19 48 / 0)); }
 .web canvas { display: block; width: 100%; height: 100%; cursor: pointer; }
-.zoom { position: absolute; right: 12px; bottom: 10px; display: flex; gap: 6px; }
-.zoom button { width: 44px; height: 44px; border: 1.5px solid #c08a9a; border-radius: 50%; background: rgb(29 6 19 / .8); font-size: 22px; line-height: 1; }
-.zoom button:disabled { opacity: .4; cursor: default; }
+.scope { position: absolute; left: 12px; top: 10px; display: flex; border: 1.5px solid #c08a9a; border-radius: 24px; overflow: hidden; background: var(--night); }
+.scope button { min-height: 44px; padding: 0 15px; border: 0; background: none; font-size: 14px; font-weight: 600; }
+.scope button[aria-pressed="true"] { background: var(--blush); color: var(--night); }
+.scope button:focus-visible { outline-offset: -5px; }
+.far { position: absolute; left: 12px; bottom: 16px; padding: 5px 11px; border-radius: 4px; background: rgb(29 6 19 / .85); font-size: 14px; pointer-events: none; }
 
 .panel { --soft: #f0b9c5; --rule: rgb(255 211 220 / .25); --act: var(--blush); display: grid; gap: 16px; align-content: start; padding: 16px 20px 44px; }
 .panel h2 { font-size: 34px; }
@@ -72,7 +74,7 @@ dt { font-size: 14px; font-weight: 600; color: var(--soft); }
 .switch button:focus-visible { outline-offset: -5px; }
 .link.hide { font-size: 14px; font-weight: 500; color: var(--soft); }
 
-.thread { display: grid; gap: 16px; }
+.thread { display: grid; gap: 16px; touch-action: pan-y; }
 .covers { position: relative; display: flex; justify-content: center; gap: 8px; padding: 26px 0 14px; }
 .covers::before { content: ""; position: absolute; left: -20px; right: -20px; top: 0; height: 60px; border-bottom: 3px solid var(--thread); border-radius: 0 0 50% 50%; }
 .covers .cover { width: min(39%, 176px); box-shadow: 0 16px 34px rgb(0 0 0 / .5); transform: rotate(-4deg); animation: left .6s cubic-bezier(.2, .9, .25, 1.1); }

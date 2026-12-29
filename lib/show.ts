@@ -4,6 +4,20 @@ type Focus = { kind: "pair" | "book" | "detail"; id: string } | null;
 /** How many books fit, and how many strings, before it turns into a tangle */
 const PHONE = { few: 9, books: 7, strings: 8 }, WIDE = { few: 25, books: 14, strings: 20 };
 
+/** Past this many strings, the web keeps every book's best one and the most surprising of the rest. */
+const MOST = 1500;
+
+export const isBig = (library: Library, phone: boolean) => library.books.length > (phone ? PHONE : WIDE).few;
+
+/** Every book with a link, and the strings between them. */
+export function wholeWeb(connections: Connection[]): { ids: Set<string>; strings: Connection[] } {
+  const ids = new Set(connections.flatMap((c) => [c.a, c.b])), reached = new Set<string>();
+  const best = new Set<Connection>();
+  for (const c of connections) if (!reached.has(c.a) || !reached.has(c.b)) { best.add(c); reached.add(c.a); reached.add(c.b); }
+  for (const c of connections) if (best.size < MOST) best.add(c);
+  return { ids, strings: connections.filter((c) => best.has(c)) };
+}
+
 /** With hundreds of books, draw only what fits a phone: what's focused, or the biggest surprises. */
 export function booksToDraw(library: Library, connections: Connection[], focus: Focus, phone = false): Set<string> {
   const { few, books: ROOM } = phone ? PHONE : WIDE;

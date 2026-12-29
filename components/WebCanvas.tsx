@@ -1,20 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 import { sentence } from "../lib/connections";
-import { layout } from "../lib/layout";
+import { layout, layoutWhole } from "../lib/layout";
 import type { Point } from "../lib/layout";
 import { paintCover, wrap } from "../lib/paint";
 import type { Connection, Library } from "../lib/types";
 
 export type Focus = { kind: "pair" | "book" | "detail"; id: string } | null;
 
-type Props = { library: Library; connections: Connection[]; focus: Focus; onFocus: (f: Focus) => void };
+type Props = { library: Library; connections: Connection[]; focus: Focus; onFocus: (f: Focus) => void; /** Draw a big web, small enough to fit */ whole: boolean; /** Room to keep clear for what's in the top corner */ top: number; children?: ReactNode };
 type Box = { x: number; y: number; w: number; h: number };
 type View = { k: number; x: number; y: number };
 
 const INK = "#3d0722", STRING = "#ff3350", PAPER = "#ffe6ec";
 const FONT = '"Figtree Variable", system-ui, sans-serif';
-const MIN_ZOOM = 1, MAX_ZOOM = 5;
+const MIN_ZOOM = 1;
 
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const inside = (b: Box, p: Point, pad = 0) => p.x > b.x - pad && p.x < b.x + b.w + pad && p.y > b.y - pad && p.y < b.y + b.h + pad;
@@ -30,7 +30,7 @@ function curve(a: Point, b: Point) {
   return { c, at };
 }
 
-export function WebCanvas({ library, connections, focus, onFocus }: Props) {
+export function WebCanvas({ library, connections, focus, onFocus, whole, top, children }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
   const [view, setView] = useState<View>({ k: 1, x: 0, y: 0 });
@@ -49,23 +49,30 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
     return () => ro.disconnect();
   }, []);
 
-  useEffect(() => {
-    for (const { cover } of library.books) {
-      if (!cover.image || images.current.has(cover.image)) continue;
+  const waiting = useRef(0);
+  /** A cover picture, once it has loaded. Small covers use the small picture. */
+  const picture = (url: string | undefined, width: number): HTMLImageElement | undefined => {
+    if (!url) return undefined;
+    const small = url.replace(/-M\.jpg/, "-S.jpg"), want = width < 34 ? small : url;
+    if (!images.current.has(want)) {
       const img = new Image();
-      img.onload = () => redraw((n) => n + 1);
-      img.src = cover.image;
-      images.current.set(cover.image, img);
+      img.onload = () => { cancelAnimationFrame(waiting.current); waiting.current = requestAnimationFrame(() => redraw((n) => n + 1)); };
+      img.src = want;
+      images.current.set(want, img);
     }
-  }, [library.books]);
+    return [want, url, small].map((u) => images.current.get(u)).find((img) => img?.complete && img.naturalWidth > 1);
+  };
 
   const base = size.w < 700 ? { w: 74, h: 107 } : { w: 96, h: 139 };
   // Arranging is slow, so only do it again when the books or strings really change.
   const shape = [...library.books.map((b) => b.id), "", ...connections.map((c) => c.id)].join("|");
-  const spots = useMemo(
-    () => (size.w ? layout(library.books.map((b) => b.id), connections, size.w, size.h, base) : new Map<string, Point>()),
-    [shape, size.w, size.h],
-  );
+  const { spots, scale } = useMemo(() => {
+    const ids = library.books.map((b) => b.id);
+    if (!size.w) return { spots: new Map<string, Point>(), scale: 1 };
+    const web = whole ? layoutWhole(ids, connections, size.w, size.h - top - 36, base) : { spots: layout(ids, connections, size.w, size.h - top, base), scale: 1 };
+    return { scale: web.scale, spots: new Map([...web.spots].map(([id, p]) => [id, { x: p.x, y: p.y + top }])) };
+  }, [shape, size.w, size.h, whole, top]);
+  const maxZoom = 5 * scale;
   const place = (id: string): Point => {
     const p = spots.get(id)!;
     return { x: p.x * view.k + view.x, y: p.y * view.k + view.y };
@@ -88,7 +95,7 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
     ctx.scale(dpr, dpr);
 
     // Books grow a little as you zoom in, so it feels closer without covers crowding the strings.
-    const grow = Math.min(1.7, view.k ** 0.35), W = base.w * grow, H = base.h * grow, text = Math.min(16, 13 * grow), line = text + 2;
+    const near = view.k / scale, grow = near < 1 ? near : Math.min(1.7, near ** 0.35), W = base.w * grow, H = base.h * grow, text = Math.max(13, Math.min(16, 13 * grow)), line = text + 2;
     const lit = connections.filter(isLit);
     const litBooks = new Set(focus ? lit.flatMap((c) => [c.a, c.b]) : library.books.map((b) => b.id));
     if (focus?.kind === "book") litBooks.add(focus.id);
@@ -101,8 +108,8 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
       ctx.moveTo(a.x, a.y);
       ctx.quadraticCurveTo(mid.x, mid.y, b.x, b.y);
       ctx.strokeStyle = STRING;
-      ctx.globalAlpha = on ? 1 : 0.35;
-      ctx.lineWidth = on ? 1.5 + c.score * 2 : 1.25;
+      ctx.globalAlpha = on ? (whole && !focus ? 0.75 : 1) : whole ? 0.14 : 0.35;
+      ctx.lineWidth = (on ? 1.5 + c.score * 2 : 1.25) * Math.max(0.45, Math.min(1, near));
       ctx.stroke();
       ctx.globalAlpha = 1;
     };
@@ -117,15 +124,16 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
     for (const b of library.books) {
       const p = place(b.id), on = litBooks.has(b.id);
       const x = p.x - W / 2, y = p.y - H / 2;
-      ctx.globalAlpha = on ? 1 : 0.55;
+      if (x > size.w || y > size.h || x + W < 0 || y + H < 0) continue;
+      ctx.globalAlpha = on ? 1 : whole ? 0.3 : 0.55;
       ctx.fillStyle = "rgba(0,0,0,.35)";
-      ctx.fillRect(x + 3, y + 6, W, H);
-      const img = b.cover.image ? images.current.get(b.cover.image) : undefined, photo = !!img?.complete && img.naturalWidth > 1;
-      paintCover(ctx, b, x, y, W, H, photo ? img : undefined);
+      ctx.fillRect(x + 3 * Math.min(1, near), y + 6 * Math.min(1, near), W, H);
+      const img = picture(b.cover.image, W);
+      paintCover(ctx, b, x, y, W, H, img);
       ctx.textAlign = "center";
       ctx.textBaseline = "top";
       ctx.beginPath();
-      ctx.arc(p.x, y + 1, 5, 0, 7);
+      ctx.arc(p.x, y + 1, Math.max(1.6, 5 * Math.min(1, near)), 0, 7);
       ctx.fillStyle = STRING;
       ctx.fill();
       if (focus?.kind === "book" && focus.id === b.id) {
@@ -138,7 +146,7 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
       const spot = { id: b.id, x, y, w: W, h: H };
       taken.push({ x, y, w: W, h: H });
       // A drawn cover already shows its title.
-      if (photo) {
+      if (img && near > 0.7) {
         ctx.font = `600 ${text}px ${FONT}`;
         const [name] = wrap(ctx, b.title, W + 26, 1), tw = ctx.measureText(name).width;
         const box = { x: p.x - tw / 2 - 5, y: y + H + 4, w: tw + 10, h: line + 4 };
@@ -157,7 +165,12 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
     // Labels: most surprising first; one that would cover something is left out until you focus or zoom.
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    for (const c of lit) {
+    // From far away, name only a few of the biggest surprises.
+    const far = whole && !focus && near < 0.6;
+    for (const c of far ? lit.slice(0, 60) : lit) {
+      if (far && hits.current.labels.length >= 8) break;
+      const mid = curve(place(c.a), place(c.b)).at(0.5);
+      if (!focus && (mid.x < -200 || mid.x > size.w + 200 || mid.y < -200 || mid.y > size.h + 200)) continue;
       const first = focus?.kind === "detail" ? focus.id : c.detailIds[0];
       const extra = c.detailIds.length - 1;
       ctx.font = `600 13px ${FONT}`;
@@ -195,35 +208,88 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
   });
 
   const clamp = (v: View): View => {
-    const k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, v.k));
+    const k = Math.max(MIN_ZOOM, Math.min(maxZoom, v.k));
     return { k, x: Math.min(0, Math.max(size.w * (1 - k), v.x)), y: Math.min(0, Math.max(size.h * (1 - k), v.y)) };
   };
-  const zoomAt = (p: Point, factor: number, pan: Point = { x: 0, y: 0 }) =>
+  const moving = useRef(0);
+  /** Heading back out to the whole web. More scrolling the same way shouldn't stop it. */
+  const leaving = useRef(false);
+  /** How far in the view went to show what's picked */
+  const arrived = useRef(0);
+  const halt = () => { cancelAnimationFrame(moving.current); leaving.current = false; };
+  useEffect(() => halt, []);
+  /** Move the view smoothly to somewhere else */
+  const glide = (to: View, out = false) => {
+    halt();
+    leaving.current = out;
+    const from = view, end = clamp(to), start = performance.now();
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) { leaving.current = false; return setView(end); }
+    const step = (now: number) => {
+      const t = Math.min(1, Math.max(0, (now - start) / 650)), e = 1 - (1 - t) ** 3, k = from.k * (end.k / from.k) ** e;
+      // Keep the zoom and the movement in step, so it heads straight there.
+      const f = end.k === from.k ? e : (k - from.k) / (end.k - from.k);
+      setView({ k, x: from.x + (end.x - from.x) * f, y: from.y + (end.y - from.y) * f });
+      if (t < 1) moving.current = requestAnimationFrame(step);
+      else leaving.current = false;
+    };
+    moving.current = requestAnimationFrame(step);
+  };
+  const zoomAt = (p: Point, factor: number, pan: Point = { x: 0, y: 0 }) => {
+    if (leaving.current) return;
+    // Zooming out of what's picked goes back to the whole web.
+    if (focus && factor < 1 && view.k * factor < Math.max(MIN_ZOOM, arrived.current * 0.7)) {
+      leaving.current = whole && view.k > 1;
+      return onFocus(null);
+    }
     setView((v) => {
-      const k = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, v.k * factor)), f = k / v.k;
+      const k = Math.max(MIN_ZOOM, Math.min(maxZoom, v.k * factor)), f = k / v.k;
       return clamp({ k, x: p.x - (p.x - v.x) * f + pan.x, y: p.y - (p.y - v.y) * f + pan.y });
     });
+  };
 
   // If what was just picked is off screen, zoom back out to show it.
   useEffect(() => {
-    if (!focus || !spots.size || view.k === 1) return;
+    arrived.current = 0;
+    if (!spots.size) return;
+    if (whole) {
+      if (!focus) return view.k > 1 ? glide({ k: 1, x: 0, y: 0 }, true) : void (leaving.current = false);
+      const at = [...new Set([...(focus.kind === "book" ? [focus.id] : []), ...connections.filter(isLit).flatMap((c) => [c.a, c.b])])].flatMap((id) => spots.get(id) ?? []);
+      if (!at.length) return;
+      const xs = at.map((p) => p.x), ys = at.map((p) => p.y), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const k = Math.max(1, Math.min(scale, (size.w - base.w * 1.6) / (x1 - x0 || 1), (size.h - base.h * 1.6) / (y1 - y0 || 1)));
+      arrived.current = k;
+      return glide({ k, x: size.w / 2 - ((x0 + x1) / 2) * k, y: size.h / 2 - ((y0 + y1) / 2) * k });
+    }
+    if (!focus || view.k === 1) return;
     const ids = focus.kind === "book" ? [focus.id] : connections.filter(isLit).flatMap((c) => [c.a, c.b]);
     if (ids.some((id) => { const p = place(id); return p.x < 20 || p.x > size.w - 20 || p.y < 20 || p.y > size.h - 40; })) setView({ k: 1, x: 0, y: 0 });
-  }, [focus?.kind, focus?.id]);
+  }, [focus?.kind, focus?.id, spots]);
+  // A different web starts zoomed out.
+  useEffect(() => { if (!whole || !focus) { halt(); setView({ k: 1, x: 0, y: 0 }); } }, [spots]);
 
   // The mouse wheel zooms towards the pointer. The page still scrolls once the web is fully zoomed out.
   const wheel = useRef<(e: WheelEvent) => void>(() => {});
   wheel.current = (e) => {
-    if (e.deltaY > 0 && view.k <= MIN_ZOOM) return;
+    if (e.deltaY > 0 && view.k <= MIN_ZOOM && !focus) return;
     e.preventDefault();
+    if (leaving.current && e.deltaY > 0) return;
+    halt();
     const steps = e.deltaY * (e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1);
     const r = canvas.current!.getBoundingClientRect();
     zoomAt({ x: e.clientX - r.left, y: e.clientY - r.top }, Math.exp(-Math.max(-240, Math.min(240, steps)) * (e.ctrlKey ? 0.01 : 0.002)));
   };
   useEffect(() => {
     const el = canvas.current!, listen = (e: WheelEvent) => wheel.current(e);
+    // Two fingers always zoom the web, never scroll the page.
+    const pinching = (e: TouchEvent) => { if (e.touches.length > 1 && e.cancelable) e.preventDefault(); };
     el.addEventListener("wheel", listen, { passive: false });
-    return () => el.removeEventListener("wheel", listen);
+    el.addEventListener("touchstart", pinching, { passive: false });
+    el.addEventListener("touchmove", pinching, { passive: false });
+    return () => {
+      el.removeEventListener("wheel", listen);
+      el.removeEventListener("touchstart", pinching);
+      el.removeEventListener("touchmove", pinching);
+    };
   }, []);
 
   const local = (e: ReactPointerEvent): Point => {
@@ -238,7 +304,8 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
   const tap = (p: Point) => {
     const label = hits.current.labels.find((b) => inside(b, p, 6));
     if (label) return onFocus({ kind: "pair", id: label.id });
-    const book = hits.current.books.find((b) => inside(b, p, 4));
+    const middleOf = (b: Box) => Math.hypot(b.x + b.w / 2 - p.x, b.y + b.h / 2 - p.y);
+    const book = hits.current.books.filter((b) => inside(b, p, b.w < 24 ? 9 : 4)).sort((a, b) => middleOf(a) - middleOf(b))[0];
     if (book) return onFocus({ kind: "book", id: book.id });
     let best: string | null = null, near = 14;
     for (const c of connections) {
@@ -260,6 +327,7 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
         data-fonts={fontsReady}
         style={{ touchAction: view.k > 1 ? "none" : "pan-y" }}
         onPointerDown={(e) => {
+          halt();
           if (!pointers.current.size) gesture.current = { moved: 0, multi: false };
           pointers.current.set(e.pointerId, local(e));
           if (pointers.current.size > 1) gesture.current.multi = true;
@@ -286,10 +354,8 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
         }}
         onPointerCancel={(e) => pointers.current.delete(e.pointerId)}
       />
-      <div className="zoom">
-        <button type="button" aria-label="Zoom in" disabled={view.k >= MAX_ZOOM} onClick={() => zoomAt({ x: size.w / 2, y: size.h / 2 }, 1.5)}>+</button>
-        <button type="button" aria-label="Zoom out" disabled={view.k <= MIN_ZOOM} onClick={() => zoomAt({ x: size.w / 2, y: size.h / 2 }, 1 / 1.5)}>−</button>
-      </div>
+      {children}
+      {whole && view.k < scale * 0.6 && <p className="far">Scroll or pinch to zoom in</p>}
     </div>
   );
 }

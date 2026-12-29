@@ -43,12 +43,14 @@ export function paintCover(ctx: CanvasRenderingContext2D, book: Pick<Book, "titl
     ctx.fillStyle = "rgba(0,0,0,.2)";
     ctx.fillRect(0, 0, 4, 122);
     ctx.restore();
+    if (w >= 26) { // any smaller and the title can't be read
     ctx.fillStyle = ink;
     ctx.textAlign = "left";
     ctx.textBaseline = "top";
     const size = (w * titleSize(book.title)) / 100;
     ctx.font = `700 ${size}px ${COVER_FONT}`;
     wrap(ctx, book.title, w * 0.84, 4).forEach((l, i) => ctx.fillText(l, x + w * 0.1, y + w * 0.08 + i * size));
+    }
   }
   ctx.restore();
 }
