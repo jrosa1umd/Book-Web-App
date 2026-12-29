@@ -74,9 +74,9 @@ export function parse(text: string): Library | undefined {
 }
 
 const COLORS: [string, string][] = [
-  ["#1f5f7a", "#ffe3a8"], ["#20232e", "#ff6a4d"], ["#ff8a3d", "#4a1030"], ["#f2c230", "#2b1a08"], ["#7a2f8f", "#ffd0e4"], ["#0f4a45", "#bdf0dc"], ["#3f6fd8", "#fff3d6"], ["#a3122f", "#ffe9d9"],
+  ["#0f5c73", "#fff1e0"], ["#0b0d16", "#ffd9d2"], ["#ff7a2f", "#3d0722"], ["#f5b91e", "#241203"], ["#8c3fa6", "#ffe3ec"], ["#0b3d3a", "#d5f8ea"], ["#2f62d9", "#ffffff"], ["#e58aa5", "#3d0722"],
 ];
-const MOTIF = ["book", "key", "heart", "moon", "books", "mask"];
+const MOTIF = ["door", "key", "heart", "moon", "books", "sun"];
 
 export function drawnCover(title: string): Book["cover"] {
   let h = 0;

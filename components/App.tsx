@@ -5,13 +5,14 @@ import { sample } from "../lib/sample";
 import { EMPTY, addLookups, combine, deleteBook, deleteDetail, load, onOtherTab, renameDetail, save, saveBook } from "../lib/store";
 import type { Kept } from "../lib/store";
 import type { Suggestion } from "../lib/suggest";
-import type { Book, Detail, Library } from "../lib/types";
+import type { Book, Connection, Detail, Library } from "../lib/types";
 import { Backup } from "./Backup";
 import { BookEditor } from "./BookEditor";
 import { BookWeb } from "./BookWeb";
-import { Cover } from "./Cover";
+import { Envelope } from "./Envelope";
 import { ImportSheet } from "./ImportSheet";
 import { ReviewSheet } from "./ReviewSheet";
+import { ShareSheet } from "./ShareSheet";
 import { Sheet } from "./Sheet";
 import type { Focus } from "./WebCanvas";
 
@@ -21,12 +22,6 @@ type Show = "surprising" | "all";
 const SHOW_KEY = "book-web.show";
 const savedShow = (): Show | undefined => {
   try { const s = localStorage.getItem(SHOW_KEY); return s === "all" || s === "surprising" ? s : undefined; } catch { return undefined; }
-};
-
-/** Open on the best surprise rather than on a tangle. */
-const opening = (library: Library): Focus => {
-  const shown = visible(library), best = surprising(shown)[0] ?? findConnections(shown)[0];
-  return best && !best.expected ? { kind: "pair", id: best.id } : null;
 };
 
 /** A hidden detail's own name, or its wording if no book has it any more */
@@ -48,6 +43,7 @@ export function App() {
   const [unsaved, setUnsaved] = useState(false);
   const [importing, setImporting] = useState<"file" | "resume">();
   const [reviewing, setReviewing] = useState(false);
+  const [sharing, setSharing] = useState<Connection>();
   /** The newest version, for lookups that finish after other changes */
   const latest = useRef(mine);
 
@@ -55,7 +51,7 @@ export function App() {
     const saved = load();
     latest.current = saved;
     setMine(saved);
-    if (saved.books.length) { setWhich("mine"); setFocus(opening(saved)); }
+    if (saved.books.length) { setWhich("mine"); }
     setReady(true);
     return onOtherTab(() => setMine((latest.current = load())));
   }, []);
@@ -97,11 +93,12 @@ export function App() {
   }, [hid]);
   const startImport = (how: "file" | "resume") => { setEditor(undefined); setImporting(how); };
   /** After importing or checking, show the web with the best confirmed link */
-  const showMine = () => { setImporting(undefined); setReviewing(false); if (latest.current.books.length) { setWhich("mine"); setView("web"); setFocus(opening(latest.current)); window.scrollTo({ top: 0 }); } };
-  const loadCopy = (copy: Library) => { const l = combine(copy); keep(l); setFocus(opening(l)); };
+  const showMine = () => { setImporting(undefined); setReviewing(false); if (latest.current.books.length) { setWhich("mine"); setView("web"); setFocus(null); window.scrollTo({ top: 0 }); } };
+  const loadCopy = (copy: Library) => { const l = combine(copy); keep(l); setFocus(null); };
   const open = (w: "mine" | "sample") => {
     setWhich(w);
-    setFocus(w === "mine" ? opening(mine) : null); // the sample opens on its whole web
+    setFocus(null);
+    window.scrollTo({ top: 0 });
   };
   const saved = (book: Book, kept: Kept[], undecided: Set<string>, later: Suggestion[]) => {
     const isNew = !mine.books.some((b) => b.id === book.id), next = addLookups(saveBook(mine, book, kept, undecided), [{ bookId: book.id, suggestions: later, keepBook: true }]);
@@ -120,25 +117,19 @@ export function App() {
 
   const newBook = added ? mine.books.find((b) => b.id === added) : undefined;
   const surprise = newBook && which === "mine" ? (made ? every.find((c) => c.id === made.link) : bestSurprise(every, newBook.id)) : undefined;
+  const seeIt = () => {
+    if (!connections.some((c) => c.id === surprise!.id)) choose("all");
+    setFocus({ kind: "pair", id: surprise!.id });
+    setAdded(undefined);
+  };
   const other = surprise && mine.books.find((b) => b.id === (surprise.a === added ? surprise.b : surprise.a));
 
   return (
     <>
       <header>
-        <div className="top-row">
-          <h1>Book Web</h1>
-          <button type="button" className="add" disabled={!ready} onClick={() => setEditor({})}>Add a book</button>
-        </div>
-        <div className="top-row">
-          <div className="tabs" role="group" aria-label="Choose whose books to see">
-            <button type="button" aria-pressed={which === "mine"} onClick={() => open("mine")}>My web</button>
-            <button type="button" aria-pressed={which === "sample"} onClick={() => open("sample")}>Sample</button>
-          </div>
-          <div className="tabs" role="group" aria-label="Choose a view">
-            <button type="button" aria-pressed={view === "web"} onClick={() => setView("web")}>Web</button>
-            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>List</button>
-          </div>
-        </div>
+        <h1>Book Web</h1>
+        <button type="button" className="view" onClick={() => { setView(view === "web" ? "list" : "web"); window.scrollTo({ top: 0 }); }}>{view === "web" ? "See the list" : "See the web"}</button>
+        <button type="button" className="add" disabled={!ready} onClick={() => setEditor({})}>Add a book</button>
       </header>
       {unsaved && <p className="warn" role="alert">This browser isn’t saving your books, so they’ll be gone when you close the page. Turn off private browsing, or save a copy from the List view.</p>}
       {which === "sample" && (
@@ -168,6 +159,7 @@ export function App() {
             <p>Pin up a book you’ve read. Once two of them share a detail, a string appears between them.</p>
             <button type="button" className="main" onClick={() => setEditor({})}>Add your first book</button>
             <button type="button" className="second" onClick={() => startImport("file")}>Import from Goodreads</button>
+            <button type="button" className="link" onClick={() => open("sample")}>See the sample web</button>
           </div>
           <Backup library={mine} onLoad={loadCopy} />
         </main>
@@ -176,7 +168,7 @@ export function App() {
           key={which} waiting={which === "mine" ? possible : 0}
           library={library} connections={connections} every={every} view={view} focus={focus}
           show={which === "mine" && every.length > best.length ? { everything, best: best.length, choose } : undefined}
-          onView={setView} onFocus={setFocus}
+          onView={setView} onFocus={setFocus} onShare={setSharing}
           edit={which === "mine" ? {
             book: (book) => setEditor({ book }),
             rename: (id, name) => { const r = renameDetail(mine, id, name); keep(r.library); setFocus({ kind: "detail", id: r.id }); },
@@ -199,6 +191,7 @@ export function App() {
               <div className="choices"><button type="button" className="second" onClick={() => startImport("file")}>Import books</button></div>
             </section>
             <Backup library={mine} onLoad={loadCopy} />
+            <button type="button" className="link" onClick={() => { setView("web"); open("sample"); }}>See the sample web</button>
           </>}
         />
       )}
@@ -207,7 +200,7 @@ export function App() {
         <BookEditor
           key={editor.book?.id ?? "new"} library={mine} editing={editor.book}
           onEdit={(book) => setEditor({ book })} onSave={saved} onImport={() => startImport("file")} onClose={() => setEditor(undefined)}
-          onDelete={(id) => { const next = deleteBook(mine, id); keep(next); setFocus(opening(next)); setEditor(undefined); }}
+          onDelete={(id) => { const next = deleteBook(mine, id); keep(next); setFocus(null); setEditor(undefined); }}
         />
       )}
 
@@ -217,26 +210,29 @@ export function App() {
       )}
       {reviewing && <ReviewSheet library={mineShown} update={update} onHide={(d) => update((l) => hide(l, d))} onUnhide={(k) => update((l) => unhide(l, k))} onClose={showMine} />}
 
-      {newBook && (
+      {sharing && (
+        <ShareSheet a={library.books.find((b) => b.id === sharing.a)!} b={library.books.find((b) => b.id === sharing.b)!}
+          detail={library.details.find((d) => d.id === sharing.detailIds[0])!} onClose={() => setSharing(undefined)} />
+      )}
+
+      {newBook && surprise && other && surprise.score >= 0.25 && (
+        <Envelope key={newBook.id} book={newBook} other={other} onClose={() => setAdded(undefined)}
+          claim={sentence(library.details.find((d) => d.id === (made?.detail ?? surprise.detailIds[0]))!)}
+          note={`${surpriseLabel(surprise)}${surprise.detailIds.length > 1 ? `, and they share ${plural(surprise.detailIds.length - 1, "more detail")}` : ""}`}
+          actions={<>
+            <button type="button" className="main" onClick={seeIt}>See it on my web</button>
+            <button type="button" className="second" onClick={() => { setAdded(undefined); setSharing(surprise); }}>Share</button>
+            <button type="button" className="link" onClick={() => { setAdded(undefined); setEditor({}); }}>Add another book</button>
+          </>} />
+      )}
+      {newBook && !(surprise && other && surprise.score >= 0.25) && (
         <Sheet label="Book added" className="reveal" onClose={() => setAdded(undefined)}>
-          {surprise && other ? (
-            <>
-              <h2>{surprise.score >= 0.25 ? "You’ll never believe this" : "You have a link"}</h2>
-              <div className="covers"><Cover book={newBook} /><Cover book={other} /></div>
-              <p className="claim">{sentence(library.details.find((d) => d.id === (made?.detail ?? surprise.detailIds[0]))!)}.</p>
-              <p><strong>{newBook.title}</strong> and <strong>{other.title}</strong></p>
-              <p className="hint">{surpriseLabel(surprise)}{surprise.detailIds.length > 1 && `, and they share ${plural(surprise.detailIds.length - 1, "more detail")}`}</p>
-              <button type="button" className="main" onClick={() => { if (!connections.some((c) => c.id === surprise.id)) choose("all"); setFocus({ kind: "pair", id: surprise.id }); setAdded(undefined); }}>See it on my web</button>
-            </>
-          ) : (
-            <>
-              <h2>{newBook.title} is on your web</h2>
-              <p>{every.some((c) => c.a === added || c.b === added)
-                ? "It only links to books by the same author so far. Your next book might change that."
-                : "No links yet. Your next book might change that."}</p>
-              <button type="button" className="main" onClick={() => setAdded(undefined)}>See my web</button>
-            </>
-          )}
+          <h2>{newBook.title} is on your web</h2>
+          {surprise && other ? <p>{sentence(library.details.find((d) => d.id === (made?.detail ?? surprise.detailIds[0]))!)}, like {other.title}. That one’s fairly common.</p>
+            : <p>{every.some((c) => c.a === added || c.b === added)
+              ? "It only links to books by the same author so far. Your next book might change that."
+              : "No links yet. Your next book might change that."}</p>}
+          <button type="button" className="main" onClick={surprise ? seeIt : () => setAdded(undefined)}>See my web</button>
           <button type="button" className="second" onClick={() => { setAdded(undefined); setEditor({}); }}>Add another book</button>
         </Sheet>
       )}

@@ -2,7 +2,7 @@ import type { Connection, Library } from "./types";
 
 type Focus = { kind: "pair" | "book" | "detail"; id: string } | null;
 /** How many books fit, and how many strings, before it turns into a tangle */
-const PHONE = { few: 12, books: 7, strings: 9 }, WIDE = { few: 25, books: 14, strings: 20 };
+const PHONE = { few: 9, books: 7, strings: 8 }, WIDE = { few: 25, books: 14, strings: 20 };
 
 /** With hundreds of books, draw only what fits a phone: what's focused, or the biggest surprises. */
 export function booksToDraw(library: Library, connections: Connection[], focus: Focus, phone = false): Set<string> {

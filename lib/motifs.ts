@@ -1,14 +1,16 @@
-/** Simple 24x24 cover pictures, shared by the canvas and the page. */
-export const MOTIFS: Record<string, string> = {
-  lighthouse: "M9 8h6l2 13H7zM8.500 3.500h7v3.500h-7zM12 1l3 2H9zM1 4l6 1v1L1 7zM23 4l-6 1v1l6 1z",
-  ferry: "M2 14h20l-3 6H5zM6 9h11v4H6zM11 3h3v5h-3zM1 22h22v1H1z",
-  jar: "M7 2h10v3H7zM6 6h12l1 3v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V9zM9 12a1.500 1.500 0 1 0 .01 0zM14 15a2 2 0 1 0 .01 0z",
-  bee: "M12 9c4 0 6 2.500 6 5.500S15 21 12 21s-6-3.500-6-6.500S8 9 12 9zM11 8C6 8 2 6 4 3s7 1 7 5zM13 8c5 0 9-2 7-5s-7 1-7 5z",
-  cello: "M11 1h2v8h-2zM12 8c4 0 5 2 4 4.500-.6 1.500 2 2.500 2 5.500s-3 5-6 5-6-2-6-5 2.600-4 2-5.500C7 10 8 8 12 8z",
-  moon: "M12 2a6 6 0 1 0 6 8 5 5 0 0 1-6-8zM2 17q2.500-2 5 0t5 0 5 0 5 0v1.500q-2.500 2-5 0t-5 0-5 0-5 0zM5 21q2.300-1.500 4.600 0t4.700 0 4.700 0v1q-2.300 1.500-4.700 0t-4.700 0-4.600 0z",
-  books: "M3 17h18v4H3zM5 12h15v4H5zM4 7h14v4H4zM8 2h9v4H8z",
-  book: "M4 3h7v18H4zM13 3h7v18h-7zM6 7h3v1.500H6zM15 7h3v1.500h-3z",
-  key: "M7 7a5 5 0 1 0 .01 0zM7 10a2 2 0 1 1-.01 0zM11 11h12v5h-3v-2h-2v2h-3v-2h-4z",
-  heart: "M12 21C2 14 1 9 4 6s7-1 8 2c1-3 5-5 8-2s2 8-8 15z",
-  mask: "M4 4q8 3 16 0c1 9-2 17-8 18C6 21 3 13 4 4zM7 10q2-2 4 0-2 1.500-4 0zM13 10q2-2 4 0-2 1.500-4 0zM8 15q4 4 8 0-4 1.500-8 0z",
+/** Cover art on an 84 by 122 page: a big shape and a second one, each with its color. No color means the cover's ink. */
+export type Art = { a: string; ca?: string; b: string; cb?: string };
+export const ART: Record<string, Art> = {
+  lighthouse: { a: "M0 74L84 50V88Z", ca: "#ffd86b", b: "M34 122L38 78H50L54 122ZM37 67h14v10H37z" },
+  ferry: { a: "M42 56a24 24 0 1 0 .1 0z", ca: "#ff4b3a", b: "M0 90Q21 82 42 90T84 90V122H0Z", cb: "#2b3350" },
+  jar: { a: "M28 66h28v6h4v42q0 8-8 8H32q-8 0-8-8V72h4z", ca: "#5a0f33", b: "M36 90a5 5 0 1 0 .1 0zM48 82a4 4 0 1 0 .1 0zM47 99a6 6 0 1 0 .1 0z", cb: "#ffd86b" },
+  bee: { a: "M42 60l22 12.500v25L42 110 20 97.500v-25z", b: "M42 73l11 6.300v12.500L42 98l-11-6.200V79.300z", cb: "#f5b91e" },
+  cello: { a: "M42 58c14 0 16 10 12 18-3 6 6 10 6 22 0 14-8 21-18 21s-18-7-18-21c0-12 9-16 6-22-4-8-2-18 12-18z", ca: "#ffb3c7", b: "M40.500 48h3v58h-3z", cb: "#3a0d47" },
+  moon: { a: "M42 54a20 20 0 1 0 20 22 16 16 0 0 1-20-22z", b: "M0 104Q14 96 28 104T56 104T84 104V122H0Z", cb: "rgba(255,255,255,.22)" },
+  books: { a: "M16 108h52v14H16zM22 80h44v13H22z", b: "M18 94h46v13H18zM30 66h32v13H30z", cb: "#ffd86b" },
+  mask: { a: "M18 62q24 10 48 0 2 36-24 50Q16 98 18 62z", b: "M26 77q6-6 12 0-6 5-12 0zM46 77q6-6 12 0-6 5-12 0z", cb: "#5a0a1c" },
+  key: { a: "M42 60a15 15 0 1 0 .1 0zM39 88h7v30h-7z", b: "M42 69a6 6 0 1 0 .1 0zM46 102h10v5H46zM46 111h7v5h-7z", cb: "#ff3350" },
+  heart: { a: "M42 116C10 90 14 66 28 64c8-1 12 5 14 10 2-5 6-11 14-10 14 2 18 26-14 52z", b: "M0 96Q30 78 44 92T84 84V87Q58 102 43 95T0 99Z", cb: "#ff3350" },
+  door: { a: "M24 122V74q0-16 18-16t18 16v48z", b: "M52 96a3 3 0 1 0 .1 0zM0 118h84v4H0z", cb: "#ff3350" },
+  sun: { a: "M42 70a22 22 0 1 0 .1 0z", b: "M0 104H84V108H0ZM0 112H84V115H0Z", cb: "rgba(0,0,0,.3)" },
 };

@@ -2,14 +2,14 @@ import type { Book, BookDetail, Detail, Library } from "./types";
 
 // Every title, author and character here is invented.
 const books: Book[] = [
-  { id: "salt", title: "Salt Season at Pelham Light", author: "Odette Marrin", cover: { color: "#1f5f7a", ink: "#ffe3a8", motif: "lighthouse" } },
-  { id: "ninth", title: "The Ninth Passenger Lied", author: "Corwin Teague", cover: { color: "#20232e", ink: "#ff6a4d", motif: "ferry" } },
-  { id: "ferment", title: "Faking It for the Fermentation Club", author: "Priya Lindqvist-Shaw", cover: { color: "#ff8a3d", ink: "#4a1030", motif: "jar" } },
-  { id: "bees", title: "What the Beekeeper Buried", author: "Dashiell Oram", cover: { color: "#f2c230", ink: "#2b1a08", motif: "bee" } },
-  { id: "cello", title: "Second Chair, First Kiss", author: "Marguerite Abiola-Finch", cover: { color: "#7a2f8f", ink: "#ffd0e4", motif: "cello" } },
-  { id: "drown", title: "A Quiet Place to Drown Twice", author: "Sorrel Haddad-Pike", cover: { color: "#0f4a45", ink: "#bdf0dc", motif: "moon" } },
-  { id: "duluth", title: "Overdue in Duluth", author: "Tamsin Okafor-Bligh", cover: { color: "#3f6fd8", ink: "#fff3d6", motif: "books" } },
-  { id: "alibi", title: "The Understudy’s Alibi", author: "Leopold Vance-Imani", cover: { color: "#a3122f", ink: "#ffe9d9", motif: "mask" } },
+  { id: "salt", title: "Salt Season at Pelham Light", author: "Odette Marrin", cover: { color: "#0f5c73", ink: "#fff1e0", motif: "lighthouse" } },
+  { id: "ninth", title: "The Ninth Passenger Lied", author: "Corwin Teague", cover: { color: "#0b0d16", ink: "#ffd9d2", motif: "ferry" } },
+  { id: "ferment", title: "Faking It for the Fermentation Club", author: "Priya Lindqvist-Shaw", cover: { color: "#ff7a2f", ink: "#3d0722", motif: "jar" } },
+  { id: "bees", title: "What the Beekeeper Buried", author: "Dashiell Oram", cover: { color: "#f5b91e", ink: "#241203", motif: "bee" } },
+  { id: "cello", title: "Second Chair, First Kiss", author: "Marguerite Abiola-Finch", cover: { color: "#8c3fa6", ink: "#ffe3ec", motif: "cello" } },
+  { id: "drown", title: "A Quiet Place to Drown Twice", author: "Sorrel Haddad-Pike", cover: { color: "#0b3d3a", ink: "#d5f8ea", motif: "moon" } },
+  { id: "duluth", title: "Overdue in Duluth", author: "Tamsin Okafor-Bligh", cover: { color: "#2f62d9", ink: "#ffffff", motif: "books" } },
+  { id: "alibi", title: "The Understudy’s Alibi", author: "Leopold Vance-Imani", cover: { color: "#c2102f", ink: "#ffe2d6", motif: "mask" } },
 ];
 
 const details: Detail[] = [

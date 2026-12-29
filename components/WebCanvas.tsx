@@ -3,7 +3,7 @@ import type { PointerEvent as ReactPointerEvent } from "react";
 import { sentence } from "../lib/connections";
 import { layout } from "../lib/layout";
 import type { Point } from "../lib/layout";
-import { MOTIFS } from "../lib/motifs";
+import { paintCover, wrap } from "../lib/paint";
 import type { Connection, Library } from "../lib/types";
 
 export type Focus = { kind: "pair" | "book" | "detail"; id: string } | null;
@@ -12,7 +12,7 @@ type Props = { library: Library; connections: Connection[]; focus: Focus; onFocu
 type Box = { x: number; y: number; w: number; h: number };
 type View = { k: number; x: number; y: number };
 
-const INK = "#2b0a1a", STRING = "#c8102e", PAPER = "#ffffff";
+const INK = "#3d0722", STRING = "#ff3350", PAPER = "#ffe6ec";
 const FONT = '"Figtree Variable", system-ui, sans-serif';
 const MIN_ZOOM = 1, MAX_ZOOM = 5;
 
@@ -30,16 +30,6 @@ function curve(a: Point, b: Point) {
   return { c, at };
 }
 
-function wrap(ctx: CanvasRenderingContext2D, text: string, max: number, lines: number) {
-  const out: string[] = [""];
-  for (const word of text.split(" ")) {
-    const next = out[out.length - 1] ? `${out[out.length - 1]} ${word}` : word;
-    if (ctx.measureText(next).width <= max || !out[out.length - 1]) out[out.length - 1] = next;
-    else out.push(word);
-  }
-  return out.length > lines ? [...out.slice(0, lines - 1), `${out[lines - 1]}…`] : out;
-}
-
 export function WebCanvas({ library, connections, focus, onFocus }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [size, setSize] = useState({ w: 0, h: 0 });
@@ -55,7 +45,7 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
     const el = canvas.current!;
     const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
     ro.observe(el);
-    Promise.all([document.fonts.load(`600 13px ${FONT}`), document.fonts.ready]).then(() => setFontsReady(true), () => setFontsReady(true));
+    Promise.all([document.fonts.load(`600 13px ${FONT}`), document.fonts.load('700 13px "Barlow Condensed"'), document.fonts.ready]).then(() => setFontsReady(true), () => setFontsReady(true));
     return () => ro.disconnect();
   }, []);
 
@@ -69,10 +59,11 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
     }
   }, [library.books]);
 
+  const base = size.w < 700 ? { w: 74, h: 107 } : { w: 96, h: 139 };
   // Arranging is slow, so only do it again when the books or strings really change.
   const shape = [...library.books.map((b) => b.id), "", ...connections.map((c) => c.id)].join("|");
   const spots = useMemo(
-    () => (size.w ? layout(library.books.map((b) => b.id), connections, size.w, size.h) : new Map<string, Point>()),
+    () => (size.w ? layout(library.books.map((b) => b.id), connections, size.w, size.h, base) : new Map<string, Point>()),
     [shape, size.w, size.h],
   );
   const place = (id: string): Point => {
@@ -97,7 +88,7 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
     ctx.scale(dpr, dpr);
 
     // Books grow a little as you zoom in, so it feels closer without covers crowding the strings.
-    const grow = Math.min(1.9, view.k ** 0.4), W = 40 * grow, H = 58 * grow, text = Math.min(17, 13 * grow), line = text + 2;
+    const grow = Math.min(1.7, view.k ** 0.35), W = base.w * grow, H = base.h * grow, text = Math.min(16, 13 * grow), line = text + 2;
     const lit = connections.filter(isLit);
     const litBooks = new Set(focus ? lit.flatMap((c) => [c.a, c.b]) : library.books.map((b) => b.id));
     if (focus?.kind === "book") litBooks.add(focus.id);
@@ -110,7 +101,7 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
       ctx.moveTo(a.x, a.y);
       ctx.quadraticCurveTo(mid.x, mid.y, b.x, b.y);
       ctx.strokeStyle = STRING;
-      ctx.globalAlpha = on ? 1 : 0.3;
+      ctx.globalAlpha = on ? 1 : 0.35;
       ctx.lineWidth = on ? 1.5 + c.score * 2 : 1.25;
       ctx.stroke();
       ctx.globalAlpha = 1;
@@ -127,55 +118,44 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
       const p = place(b.id), on = litBooks.has(b.id);
       const x = p.x - W / 2, y = p.y - H / 2;
       ctx.globalAlpha = on ? 1 : 0.55;
-      ctx.fillStyle = "rgba(43,10,26,.28)";
-      ctx.fillRect(x + 3, y + 4, W, H);
-      const img = b.cover.image ? images.current.get(b.cover.image) : undefined;
-      if (img?.complete && img.naturalWidth > 1) {
-        // Crop to fill, keeping the cover's proportions
-        const s = Math.max(W / img.naturalWidth, H / img.naturalHeight), sw = W / s, sh = H / s;
-        ctx.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, x, y, W, H);
-      } else {
-        ctx.fillStyle = b.cover.color;
-        ctx.fillRect(x, y, W, H);
-        ctx.fillStyle = "rgba(0,0,0,.22)";
-        ctx.fillRect(x, y, 4, H);
-        ctx.save();
-        ctx.translate(x + 9.5 * grow, y + 20 * grow);
-        ctx.scale(grow, grow);
-        ctx.fillStyle = b.cover.ink;
-        ctx.fill(new Path2D(MOTIFS[b.cover.motif]), "evenodd");
-        ctx.restore();
-      }
+      ctx.fillStyle = "rgba(0,0,0,.35)";
+      ctx.fillRect(x + 3, y + 6, W, H);
+      const img = b.cover.image ? images.current.get(b.cover.image) : undefined, photo = !!img?.complete && img.naturalWidth > 1;
+      paintCover(ctx, b, x, y, W, H, photo ? img : undefined);
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
       ctx.beginPath();
-      ctx.arc(p.x, y + 8, 4, 0, 7);
+      ctx.arc(p.x, y + 1, 5, 0, 7);
       ctx.fillStyle = STRING;
       ctx.fill();
-      ctx.strokeStyle = PAPER;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
       if (focus?.kind === "book" && focus.id === b.id) {
-        ctx.strokeStyle = INK;
+        ctx.strokeStyle = PAPER;
         ctx.lineWidth = 3;
         ctx.strokeRect(x - 4, y - 4, W + 8, H + 8);
       }
 
-      ctx.font = `600 ${text}px ${FONT}`;
-      const lines = wrap(ctx, b.title, 118 * grow, 2);
-      const tw = Math.max(...lines.map((l) => ctx.measureText(l).width));
-      const box = { x: p.x - tw / 2, y: y + H + 6, w: tw, h: lines.length * line };
-      // A paper caption, so strings pass behind the title instead of through it
       ctx.globalAlpha = 1;
-      ctx.fillStyle = on ? "#ffe6ec" : "#f8c6d1";
-      ctx.beginPath();
-      ctx.roundRect(box.x - 5, box.y - 3, tw + 10, box.h + 4, 3);
-      ctx.fill();
-      ctx.fillStyle = on ? INK : "#6b3a4c";
-      lines.forEach((l, i) => ctx.fillText(l, p.x, box.y + i * line));
-      taken.push({ x, y, w: W, h: H }, box);
-      hits.current.books.push({ id: b.id, x: Math.min(x, box.x), y, w: Math.max(W, tw), h: H + 6 + box.h });
+      const spot = { id: b.id, x, y, w: W, h: H };
+      taken.push({ x, y, w: W, h: H });
+      // A drawn cover already shows its title.
+      if (photo) {
+        ctx.font = `600 ${text}px ${FONT}`;
+        const [name] = wrap(ctx, b.title, W + 26, 1), tw = ctx.measureText(name).width;
+        const box = { x: p.x - tw / 2 - 5, y: y + H + 4, w: tw + 10, h: line + 4 };
+        ctx.fillStyle = "rgba(29,6,19,.86)";
+        ctx.beginPath();
+        ctx.roundRect(box.x, box.y, box.w, box.h, 3);
+        ctx.fill();
+        ctx.fillStyle = on ? PAPER : "#c08a9a";
+        ctx.fillText(name, p.x, box.y + 3);
+        taken.push(box);
+        spot.h += line + 8;
+      }
+      hits.current.books.push(spot);
     }
 
     // Labels: most surprising first; one that would cover something is left out until you focus or zoom.
+    ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     for (const c of lit) {
       const first = focus?.kind === "detail" ? focus.id : c.detailIds[0];
@@ -209,10 +189,7 @@ export function WebCanvas({ library, connections, focus, onFocus }: Props) {
       ctx.roundRect(box.x, box.y, w, h, 4);
       ctx.fillStyle = focus ? STRING : PAPER;
       ctx.fill();
-      ctx.strokeStyle = STRING;
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-      ctx.fillStyle = focus ? PAPER : INK;
+      ctx.fillStyle = focus ? "#1d0613" : INK;
       lines.forEach((l, i) => ctx.fillText(l, box.x + w / 2, box.y + 12 + i * 16));
     }
   });

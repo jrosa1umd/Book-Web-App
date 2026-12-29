@@ -147,6 +147,11 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
 
   const close = () => ((touched.current || typed.trim()) && !leaving ? setLeaving(true) : onClose());
   const kept = rows.filter((r) => r.on).length;
+  /** How many other books on the web already have this detail */
+  const links = (r: Row) => {
+    const d = findDetail(mine, r.category, r.name);
+    return d ? library.bookDetails.filter((x) => x.detailId === d.id && x.status === "confirmed" && x.bookId !== book?.id).length : 0;
+  };
   const suggested = rows.filter((r) => r.why);
   const allOn = suggested.every((r) => r.on);
   const selectAll = () => change((now) => now.map((r) => (r.why ? { ...r, on: !allOn, undecided: undefined, fresh: undefined } : r)));
@@ -180,7 +185,7 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
       ) : (
         <>
           <div className="body">
-            <div className="bookhead"><Cover book={book} /><div><h3>{book.title}</h3><p>{book.author}{book.series && `, ${book.series} series`}</p></div></div>
+            <div className="bookhead band" style={{ background: book.cover.color, color: book.cover.ink }}><Cover book={book} /><div><h3>{book.title}</h3><p>{book.author}{book.series && `, ${book.series} series`}</p></div></div>
             <details className="info">
               <summary>Fix the title, author or series</summary>
               {(["title", "author", "series"] as const).map((field) => (
@@ -192,18 +197,18 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
 
             <div>
               <div className="heading">
-                <h3>{editing ? "Details" : "Suggested details"}</h3>
+                <h3 className="fancy">{editing ? "What’s in it" : "What’s in it?"}</h3>
                 {suggested.length > 1 && <button type="button" className="second" onClick={selectAll}>{allOn ? "Clear all" : "Select all"}</button>}
               </div>
-              {suggested.length > 0 && <p className="hint">Suggestions come from the book’s public listing and may be wrong. Tap the ones you want on your web.</p>}
+              {suggested.length > 0 && <p className="hint">Suggestions come from the book’s public listing and may be wrong. Tap the ones to keep. “Links” means another of your books has it too.</p>}
               <p role="status" className="hint">{looking ? "Looking for details…" : failed ? "The book’s listing isn’t answering right now. You can still add your own details." : !rows.length ? "The listing didn’t mention any details I recognize. Add the ones you remember." : ""}</p>
               <AddOwn library={library} mine={mine} text={typed} nudge={nudge} onText={(t) => { setTyped(t); setNudge(false); }} onAdd={add} onUnsure={() => setNudge(true)} />
               <ul className="rows">
                 {rows.map((r) => (
                   <li key={r.id}>
                     <button type="button" aria-pressed={r.on} onClick={() => change((now) => now.map((x) => (x.id === r.id ? { ...x, on: !x.on, undecided: undefined, fresh: undefined } : x)))}>
-                      <span className="tick" aria-hidden="true">{r.on ? "✓" : ""}</span>
-                      <span><strong>{r.note ?? r.name}</strong> <small>{CATEGORIES[r.category]}{!r.on && r.why ? ", suggestion" : ""}</small>
+                      <span className="hole" aria-hidden="true" />
+                      <span><strong>{r.note ?? r.name}</strong> <small>{CATEGORIES[r.category]}{!r.on && r.why ? ", suggestion" : ""}</small>{links(r) > 0 && <b className="badge">links {links(r)}</b>}
                         {(r.why ?? r.proof) && <em>{r.why ?? r.proof}</em>}</span>
                     </button>
                   </li>
@@ -223,7 +228,7 @@ export function BookEditor({ library, editing, onEdit, onSave, onImport, onDelet
           </div>
           <div className="foot">
             <button type="button" className="main" onClick={save}>
-              {editing ? "Save" : "Add to my web"}{kept > 0 && ` with ${kept} detail${kept === 1 ? "" : "s"}`}
+              {editing ? "Save" : "Pin it to my web"}{kept > 0 && ` with ${kept} detail${kept === 1 ? "" : "s"}`}
             </button>
           </div>
         </>
@@ -295,7 +300,7 @@ function Finder({ library, onPick, onHand, onImport }: { library: Library; onPic
             const have = findBook(library, r.key.split("/").pop()!, r.title, r.author);
             return (
               <li key={r.key}><button type="button" onPointerDown={() => void listing(r).catch(() => {})} onClick={() => onPick(r)}>
-                <Cover book={{ cover: { ...drawnCover(r.title), image: r.coverId ? coverUrl(r.coverId) : undefined } }} />
+                <Cover book={{ title: r.title, cover: { ...drawnCover(r.title), image: r.coverId ? coverUrl(r.coverId) : undefined } }} />
                 <span><strong>{r.title}</strong><span>{r.author}{r.year && `, ${r.year}`}</span>{have && <em>Already on your web. Tap to edit.</em>}</span>
               </button></li>
             );

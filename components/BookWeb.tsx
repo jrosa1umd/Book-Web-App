@@ -24,6 +24,7 @@ type Props = {
   footer?: ReactNode;
   /** Possible connections the reader hasn't checked yet */
   waiting: number;
+  onShare: (c: Connection) => void;
 };
 
 function usePhone(): boolean {
@@ -37,7 +38,7 @@ function usePhone(): boolean {
   return phone;
 }
 
-export function BookWeb({ library, connections: chosen, every, show: choice, view, focus: wanted, onView, onFocus: setFocus, edit, footer, waiting }: Props) {
+export function BookWeb({ library, connections: chosen, every, show: choice, view, focus: wanted, onView, onFocus: setFocus, edit, footer, waiting, onShare }: Props) {
   // Something focused may have just been deleted.
   // One detail shows all its books, even when it's too common for the main web.
   const connections = wanted?.kind === "detail" ? every : chosen;
@@ -126,20 +127,45 @@ export function BookWeb({ library, connections: chosen, every, show: choice, vie
   const onShelf = q ? library.books.filter((b) => matches(b.id)) : library.books;
   const pair = focus?.kind === "pair" ? connections.find((c) => c.id === focus.id) : undefined;
 
+  /** The next most surprising connection, going round again at the end */
+  const pull = () => {
+    const at = pair ? connections.indexOf(pair) : -1;
+    setFocus({ kind: "pair", id: connections[(at + 1) % connections.length].id });
+    if (phone) window.scrollTo({ top: 0 });
+  };
+  const [lead, ...rest] = pair?.detailIds ?? [];
+  const thread = pair && (
+    <div className="thread" key={pair.id}>
+      <div className="covers"><Cover book={book(pair.a)} /><Cover book={book(pair.b)} /></div>
+      <p className="count">{surpriseLabel(pair)}, {connections.indexOf(pair) + 1} of {connections.length}</p>
+      <h2>{sentence(detail(lead))}.</h2>
+      <div className="clues">
+        {[pair.a, pair.b].map((b) => (
+          <div key={b}><Cover book={book(b)} /><div><button type="button" className="link title" onClick={() => setFocus({ kind: "book", id: b })}>{book(b).title}</button><p>{proof(b, lead)}</p></div></div>
+        ))}
+      </div>
+      {rest.length > 0 && <><h3>They also share</h3>{shared({ ...pair, detailIds: rest })}</>}
+      <div className="moves">
+        <button type="button" className="second" onClick={() => setFocus(null)}>Whole web</button>
+        {connections.length > 1 && <button type="button" className="main" onClick={pull}>Pull another</button>}
+      </div>
+      <div className="moves small">
+        <button type="button" className="link" onClick={() => onShare(pair)}>Share this</button>
+        {edit && <button type="button" className="link" onClick={() => edit.hide(detail(lead))}>Boring? Hide {detail(lead).name}</button>}
+      </div>
+    </div>
+  );
+
   return (
     <>
       {view === "web" ? (
-        <main className="split">
-          <WebCanvas library={drawn.library} connections={drawn.connections} focus={focus} onFocus={setFocus} />
+        <main className={pair ? "split pulled" : "split"}>
+          {!(phone && pair) && <WebCanvas library={drawn.library} connections={drawn.connections} focus={focus} onFocus={setFocus} />}
           <section className="panel" aria-live="polite">
-            {focus && <button type="button" className="all" onClick={() => setFocus(null)}>Show the whole web</button>}
-            {pair && <>
-              <h2>{pair.id === connections[0].id && !pair.expected ? "The most unexpected match" : "What these two share"}</h2>
-              {pairHead(pair)}
-              {shared(pair)}
-            </>}
+            {thread}
+            {focus && !pair && <button type="button" className="second" onClick={() => setFocus(null)}>Whole web</button>}
             {focus?.kind === "book" && <>
-              <div className="bookhead"><Cover book={book(focus.id)} /><div><h2>{book(focus.id).title}</h2><p>{book(focus.id).author}</p></div></div>
+              <div className="bookhead big"><Cover book={book(focus.id)} /><div><h2>{book(focus.id).title}</h2><p>{book(focus.id).author}</p></div></div>
               {bookDetails(focus.id)}
               {!connections.some((c) => c.a === focus.id || c.b === focus.id) && <p>No links yet. Your next book might change that.</p>}
               {edit && <button type="button" className="second" onClick={() => edit.book(book(focus.id))}>Edit this book</button>}
@@ -157,10 +183,12 @@ export function BookWeb({ library, connections: chosen, every, show: choice, vie
               {edit && <EditDetail key={focus.id} name={detail(focus.id).name} count={holders(focus.id).length} onHide={() => edit.hide(detail(focus.id))} onRename={(n) => edit.rename(focus.id, n)} onRemove={() => edit.remove(focus.id)} />}
             </>}
             {!focus && <>
-              <h2>{connections.length ? `${plural(connections.length, choice && !choice.everything ? "surprising connection" : "connection")} between ${plural(library.books.length, "book")}` : `${plural(library.books.length, "book")} on your board`}</h2>
+              <h2>{plural(library.books.length, "book")}.<br />{connections.length ? `${plural(connections.length, "coincidence")}.` : "No links yet."}</h2>
+              {connections.length > 0 ? <button type="button" className="main pull" onClick={pull}>Pull a thread</button>
+                : <p>{waiting ? "You have possible connections waiting to be checked." : "Your next book might change that."}</p>}
               {switcher}
-              <p>{connections.length ? "Tap a book, a label or a string to see what’s behind it. Thicker strings are more unexpected." : waiting ? "You have possible connections waiting to be checked." : "No links yet. Your next book might change that."}</p>
-              {partial && <p>{connections.length ? `Showing the ${drawn.library.books.length} books with the biggest surprises.` : `Showing your last ${drawn.library.books.length} books.`} Use List to find any book.</p>}
+              {partial && <p>{connections.length ? `The web shows the ${drawn.library.books.length} books with the biggest surprises.` : `The web shows your last ${drawn.library.books.length} books.`} See the list to find any book.</p>}
+              {connections.length > 0 && <h3>The most unexpected</h3>}
               <ul className="top">
                 {connections.slice(0, 3).map((c) => (
                   <li key={c.id}><button type="button" onClick={() => setFocus({ kind: "pair", id: c.id })}>
@@ -183,6 +211,7 @@ export function BookWeb({ library, connections: chosen, every, show: choice, vie
               <li key={c.id}>
                 {pairHead(c)}
                 {shared(c)}
+                <button type="button" className="link" onClick={() => onShare(c)}>Share<span className="sr">: {book(c.a).title} and {book(c.b).title}</span></button>
                 <button type="button" className="link" onClick={() => show({ kind: "pair", id: c.id })}>
                   Show on the web<span className="sr">: {book(c.a).title} and {book(c.b).title}</span>
                 </button>
